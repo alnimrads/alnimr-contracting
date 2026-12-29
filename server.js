@@ -1,0 +1,777 @@
+"use strict";
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const zlib = require("zlib");
+const db = require("./db");
+
+const PORT = Number(process.env.PORT) || 3000;
+const ROOT_DIR = __dirname;
+const COOKIE_NAME = "alnimr_admin_session";
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml; charset=utf-8",
+  ".ico": "image/x-icon"
+};
+
+const COMPRESSIBLE_EXTS = new Set([".html", ".css", ".js", ".json", ".svg", ".xml", ".txt", ".csv"]);
+
+// حماية ضد تخمين كلمة السر (12 محاولة كل 15 دقيقة لكل IP) وحماية ضد إغراق نموذج الطلبات (8 طلبات كل 10 دقائق)
+const loginAttempts = new Map();
+const orderRateLimits = new Map();
+
+function getClientIp(req) {
+  const fwd = req.headers["x-forwarded-for"];
+  if (typeof fwd === "string" && fwd.trim()) {
+    return fwd.split(",")[0].trim();
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+
+function checkRateLimit(store, key, maxCount, windowMs) {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || now > entry.resetAt) return false;
+  return entry.count >= maxCount;
+}
+
+function incrementRateLimit(store, key, windowMs) {
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || now > entry.resetAt) {
+    store.set(key, { count: 1, resetAt: now + windowMs });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearRateLimit(store, key) {
+  store.delete(key);
+}
+
+function isHttpsRequest(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
+  return proto === "https" || Boolean(req.socket?.encrypted);
+}
+
+function getSiteOrigin(req) {
+  const proto = isHttpsRequest(req) ? "https" : "http";
+  const host = req.headers["x-forwarded-host"] || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+function securityHeaders(extra = {}) {
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    ...extra
+  };
+}
+
+function sendBody(req, res, statusCode, contentType, bodyBufOrStr, extraHeaders = {}, allowGzip = true) {
+  const buf = Buffer.isBuffer(bodyBufOrStr) ? bodyBufOrStr : Buffer.from(String(bodyBufOrStr), "utf8");
+  const headers = securityHeaders({
+    "Content-Type": contentType,
+    ...extraHeaders
+  });
+
+  const acceptEnc = String(req.headers["accept-encoding"] || "");
+  if (allowGzip && acceptEnc.includes("gzip") && buf.length > 512) {
+    const gz = zlib.gzipSync(buf);
+    headers["Content-Encoding"] = "gzip";
+    headers["Vary"] = "Accept-Encoding";
+    res.writeHead(statusCode, headers);
+    res.end(gz);
+    return;
+  }
+
+  res.writeHead(statusCode, headers);
+  res.end(buf);
+}
+
+function sendJson(req, res, statusCode, payload, extraHeaders = {}) {
+  sendBody(
+    req,
+    res,
+    statusCode,
+    "application/json; charset=utf-8",
+    JSON.stringify(payload),
+    { "Cache-Control": "no-store", ...extraHeaders },
+    true
+  );
+}
+
+function sendText(req, res, statusCode, text, extraHeaders = {}) {
+  sendBody(
+    req,
+    res,
+    statusCode,
+    "text/plain; charset=utf-8",
+    text,
+    { "Cache-Control": "no-store", ...extraHeaders },
+    true
+  );
+}
+
+function sendNotFoundPage(req, res) {
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الصفحة غير موجودة | شركة النمر البصري للمقاولات والعقار</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:"Cairo","Segoe UI",Tahoma,sans-serif;background:#1b2a3f;color:#fff;padding:24px;text-align:center}
+    .box{max-width:460px;background:#0f1a2a;border:1px solid #9c6e32;border-radius:12px;padding:32px 24px}
+    h1{margin:0 0 10px;color:#cfa05e;font-size:1.75rem}
+    p{margin:0 0 22px;color:#c6d0df}
+    a{display:inline-block;background:#9c6e32;color:#fff;text-decoration:none;padding:10px 24px;border-radius:6px;font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>404 — الصفحة غير موجودة</h1>
+    <p>الرابط المطلوب غير متوفر. يمكنك العودة إلى الصفحة الرئيسية لشركة النمر البصري للمقاولات والعقار.</p>
+    <a href="/">العودة إلى الرئيسية</a>
+  </div>
+</body>
+</html>`;
+  sendBody(req, res, 404, "text/html; charset=utf-8", html, { "Cache-Control": "no-store" }, true);
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie;
+  const cookies = {};
+  if (!header || typeof header !== "string") return cookies;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      cookies[key] = decodeURIComponent(val);
+    }
+  }
+  return cookies;
+}
+
+function getSessionToken(req) {
+  return parseCookies(req)[COOKIE_NAME] || "";
+}
+
+function isAuthenticated(req) {
+  return db.validateSession(getSessionToken(req));
+}
+
+function requireAdminAuth(req, res) {
+  if (!isAuthenticated(req)) {
+    sendJson(req, res, 401, { error: "انتهت الجلسة أو لم يتم تسجيل الدخول." });
+    return false;
+  }
+  return true;
+}
+
+function buildSessionCookie(req, token, maxAgeSeconds) {
+  const secureFlag = isHttpsRequest(req) ? "; Secure" : "";
+  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSeconds}${secureFlag}`;
+}
+
+function readBodyBuffer(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("PAYLOAD_TOO_LARGE"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", (err) => reject(err));
+  });
+}
+
+async function readJsonBody(req) {
+  const buf = await readBodyBuffer(req, MAX_JSON_BYTES);
+  if (!buf.length) return {};
+  try {
+    return JSON.parse(buf.toString("utf8"));
+  } catch {
+    throw new Error("INVALID_JSON");
+  }
+}
+
+function detectImageExtension(buf) {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return ".jpg";
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return ".png";
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return ".webp";
+  }
+  return null;
+}
+
+function removeUploadedImageIfLocal(imageUrl) {
+  if (typeof imageUrl !== "string" || !imageUrl.startsWith("/uploads/projects/")) return;
+  const fileName = path.basename(imageUrl);
+  const fullPath = path.join(db.UPLOADS_DIR, fileName);
+  if (fullPath.startsWith(db.UPLOADS_DIR) && fs.existsSync(fullPath)) {
+    try {
+      fs.unlinkSync(fullPath);
+    } catch {
+      // تجاهل خطأ الحذف المؤقت
+    }
+  }
+}
+
+function escapeCsvCell(value) {
+  let str = String(value ?? "").replace(/\r\n/g, " ").replace(/[\r\n]/g, " ");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatStatusAr(status) {
+  if (status === "contacted") return "تم التواصل";
+  if (status === "completed") return "مكتمل";
+  return "جديد";
+}
+
+function serveHtmlWithSiteData(req, res) {
+  const htmlPath = path.join(ROOT_DIR, "index.html");
+  fs.readFile(htmlPath, "utf8", (err, html) => {
+    if (err) {
+      sendText(req, res, 500, "Server error");
+      return;
+    }
+    const origin = getSiteOrigin(req);
+    const data = db.getPublicSiteData();
+    const injectedScript = `<script>window.__INITIAL_SITE_DATA__ = ${JSON.stringify(data).replace(/</g, "\\u003c")};</script>`;
+    const output = html
+      .replace(/\{\{SITE_ORIGIN\}\}/g, origin)
+      .replace("</head>", `  ${injectedScript}\n</head>`);
+
+    sendBody(
+      req,
+      res,
+      200,
+      "text/html; charset=utf-8",
+      output,
+      { "Cache-Control": "no-store" },
+      true
+    );
+  });
+}
+
+function serveStaticFile(req, res, fullPath, cacheControl) {
+  fs.readFile(fullPath, (err, data) => {
+    if (err) {
+      sendNotFoundPage(req, res);
+      return;
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    const allowGzip = COMPRESSIBLE_EXTS.has(ext);
+    sendBody(req, res, 200, contentType, data, { "Cache-Control": cacheControl }, allowGzip);
+  });
+}
+
+const BLOCKED_EXACT = new Set([
+  "/db.js",
+  "/server.js",
+  "/package.json",
+  "/package-lock.json",
+  "/Dockerfile",
+  "/render.yaml",
+  "/fly.toml",
+  "/railway.json",
+  "/README.md"
+]);
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    const pathname = decodeURIComponent(reqUrl.pathname);
+    const method = (req.method || "GET").toUpperCase();
+
+    // -----------------------------------------------------------------------
+    // 0. فحص الصحة وملفات محركات البحث
+    // -----------------------------------------------------------------------
+    if (pathname === "/healthz" && method === "GET") {
+      const ok = db.checkHealth();
+      return sendJson(req, res, ok ? 200 : 500, { ok, status: ok ? "healthy" : "error" });
+    }
+
+    if (pathname === "/robots.txt" && method === "GET") {
+      const origin = getSiteOrigin(req);
+      const robots = `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`;
+      return sendBody(req, res, 200, "text/plain; charset=utf-8", robots, { "Cache-Control": "public, max-age=3600" }, true);
+    }
+
+    if (pathname === "/sitemap.xml" && method === "GET") {
+      const origin = getSiteOrigin(req);
+      const today = new Date().toISOString().slice(0, 10);
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${origin}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`;
+      return sendBody(req, res, 200, "application/xml; charset=utf-8", xml, { "Cache-Control": "public, max-age=3600" }, true);
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. واجهات المصادقة (Auth API)
+    // -----------------------------------------------------------------------
+    if (pathname === "/api/auth/status" && method === "GET") {
+      return sendJson(req, res, 200, {
+        setupRequired: !db.isAdminConfigured(),
+        authenticated: isAuthenticated(req)
+      });
+    }
+
+    if (pathname === "/api/auth/setup" && method === "POST") {
+      if (db.isAdminConfigured()) {
+        return sendJson(req, res, 403, { error: "تم إعداد كلمة السر مسبقاً." });
+      }
+      const body = await readJsonBody(req);
+      const password = String(body.password || "");
+      const confirmPassword = String(body.confirmPassword || "");
+
+      if (password.length < 8) {
+        return sendJson(req, res, 400, { error: "يجب أن تتكون كلمة السر من 8 أحرف أو أكثر." });
+      }
+      if (password !== confirmPassword) {
+        return sendJson(req, res, 400, { error: "تأكيد كلمة السر غير متطابق." });
+      }
+
+      db.setupAdminPassword(password);
+      const token = db.createSession();
+      return sendJson(
+        req,
+        res,
+        201,
+        { ok: true },
+        { "Set-Cookie": buildSessionCookie(req, token, 7 * 24 * 60 * 60) }
+      );
+    }
+
+    if (pathname === "/api/auth/login" && method === "POST") {
+      if (!db.isAdminConfigured()) {
+        return sendJson(req, res, 400, { error: "يرجى إعداد كلمة السر لأول مرة أولاً." });
+      }
+      const ip = getClientIp(req);
+      if (checkRateLimit(loginAttempts, ip, 12, 15 * 60 * 1000)) {
+        return sendJson(req, res, 429, {
+          error: "تم تجاوز عدد المحاولات المسموح. يرجى الانتظار قليلاً ثم المحاولة."
+        });
+      }
+      const body = await readJsonBody(req);
+      const password = String(body.password || "");
+      if (!db.verifyAdminLogin(password)) {
+        incrementRateLimit(loginAttempts, ip, 15 * 60 * 1000);
+        return sendJson(req, res, 401, { error: "كلمة السر غير صحيحة، يرجى المحاولة مرة أخرى." });
+      }
+      clearRateLimit(loginAttempts, ip);
+      const token = db.createSession();
+      return sendJson(
+        req,
+        res,
+        200,
+        { ok: true },
+        { "Set-Cookie": buildSessionCookie(req, token, 7 * 24 * 60 * 60) }
+      );
+    }
+
+    if (pathname === "/api/auth/logout" && method === "POST") {
+      const token = getSessionToken(req);
+      db.deleteSession(token);
+      return sendJson(req, res, 200, { ok: true }, { "Set-Cookie": buildSessionCookie(req, "", 0) });
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. واجهات الموقع العام (Public API)
+    // -----------------------------------------------------------------------
+    if (pathname === "/api/public/site-data" && method === "GET") {
+      return sendJson(req, res, 200, db.getPublicSiteData());
+    }
+
+    if (pathname === "/api/public/orders" && method === "POST") {
+      const body = await readJsonBody(req);
+
+      // حقل مصيدة السبام (Honeypot)
+      if (String(body.website_url || "").trim() !== "") {
+        return sendJson(req, res, 201, { ok: true });
+      }
+
+      const ip = getClientIp(req);
+      if (checkRateLimit(orderRateLimits, ip, 8, 10 * 60 * 1000)) {
+        return sendJson(req, res, 429, {
+          error: "تم إرسال عدة طلبات خلال وقت قصير. يرجى الانتظار بضع دقائق ثم المحاولة."
+        });
+      }
+
+      const name = String(body.name || "").trim().slice(0, 120);
+      const phone = String(body.phone || "").trim().slice(0, 40);
+      const area = String(body.area || "").trim().slice(0, 120);
+      const service = String(body.service || "").trim().slice(0, 160);
+      const message = String(body.message || "").trim().slice(0, 1000);
+
+      if (!name || !phone || !area || !service) {
+        return sendJson(req, res, 400, {
+          error: "يرجى إدخال الاسم ورقم الهاتف والمنطقة واختيار نوع الخدمة."
+        });
+      }
+
+      incrementRateLimit(orderRateLimits, ip, 10 * 60 * 1000);
+      const id = db.createOrder({ name, phone, area, service, message });
+      return sendJson(req, res, 201, { ok: true, id });
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. واجهات لوحة التحكم المحمية (Protected Admin API)
+    // -----------------------------------------------------------------------
+    if (pathname.startsWith("/api/admin/")) {
+      if (!requireAdminAuth(req, res)) return;
+
+      if (pathname === "/api/admin/bootstrap" && method === "GET") {
+        const publicData = db.getPublicSiteData();
+        return sendJson(req, res, 200, {
+          stats: db.getStats(),
+          orders: db.getOrders(),
+          projects: publicData.projects,
+          services: publicData.services,
+          faqs: publicData.faqs,
+          promo: publicData.promo,
+          settings: publicData.settings
+        });
+      }
+
+      if (pathname === "/api/admin/password" && method === "POST") {
+        const body = await readJsonBody(req);
+        const currentPassword = String(body.currentPassword || "");
+        const newPassword = String(body.newPassword || "");
+        const confirmPassword = String(body.confirmPassword || "");
+
+        if (newPassword.length < 8) {
+          return sendJson(req, res, 400, { error: "كلمة السر الجديدة يجب أن تكون 8 أحرف أو أكثر." });
+        }
+        if (newPassword !== confirmPassword) {
+          return sendJson(req, res, 400, { error: "تأكيد كلمة السر الجديدة غير متطابق." });
+        }
+        if (!db.updateAdminPassword(currentPassword, newPassword)) {
+          return sendJson(req, res, 400, { error: "كلمة السر الحالية غير صحيحة." });
+        }
+        return sendJson(req, res, 200, { ok: true });
+      }
+
+      if (pathname === "/api/admin/backup.json" && method === "GET") {
+        const backup = db.exportBackupData();
+        const dateTag = new Date().toISOString().slice(0, 10);
+        return sendBody(
+          req,
+          res,
+          200,
+          "application/json; charset=utf-8",
+          JSON.stringify(backup, null, 2),
+          {
+            "Content-Disposition": `attachment; filename="alnimr-backup-${dateTag}.json"`,
+            "Cache-Control": "no-store"
+          },
+          true
+        );
+      }
+
+      if (pathname === "/api/admin/restore" && method === "POST") {
+        const body = await readJsonBody(req);
+        db.importBackupData(body);
+        return sendJson(req, res, 200, { ok: true });
+      }
+
+      if (pathname === "/api/admin/orders/export.csv" && method === "GET") {
+        const orders = db.getOrders();
+        const header = [
+          "رقم الطلب",
+          "الاسم",
+          "رقم الهاتف",
+          "المنطقة",
+          "نوع الخدمة",
+          "الرسالة",
+          "الحالة",
+          "التاريخ"
+        ];
+        const lines = [header.map(escapeCsvCell).join(",")];
+        for (const o of orders) {
+          lines.push(
+            [
+              o.id,
+              o.name,
+              o.phone,
+              o.area,
+              o.service,
+              o.message,
+              formatStatusAr(o.status),
+              o.created_at
+            ]
+              .map(escapeCsvCell)
+              .join(",")
+          );
+        }
+        const csvContent = "\uFEFF" + lines.join("\r\n");
+        return sendBody(
+          req,
+          res,
+          200,
+          "text/csv; charset=utf-8",
+          csvContent,
+          {
+            "Content-Disposition": 'attachment; filename="alnimr-orders.csv"',
+            "Cache-Control": "no-store"
+          },
+          true
+        );
+      }
+
+      const orderMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
+      if (orderMatch) {
+        const orderId = Number(orderMatch[1]);
+        if (method === "PATCH") {
+          const body = await readJsonBody(req);
+          const status = String(body.status || "");
+          if (!["new", "contacted", "completed"].includes(status)) {
+            return sendJson(req, res, 400, { error: "حالة الطلب غير صالحة." });
+          }
+          const updated = db.updateOrderStatus(orderId, status);
+          if (!updated) return sendJson(req, res, 404, { error: "الطلب غير موجود." });
+          return sendJson(req, res, 200, { ok: true, order: updated, stats: db.getStats() });
+        }
+        if (method === "DELETE") {
+          const deleted = db.deleteOrder(orderId);
+          if (!deleted) return sendJson(req, res, 404, { error: "الطلب غير موجود." });
+          return sendJson(req, res, 200, { ok: true, stats: db.getStats() });
+        }
+      }
+
+      if (pathname === "/api/admin/upload" && method === "POST") {
+        const buf = await readBodyBuffer(req, MAX_UPLOAD_BYTES);
+        const ext = detectImageExtension(buf);
+        if (!ext) {
+          return sendJson(req, res, 400, {
+            error: "صيغة الصورة غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP."
+          });
+        }
+        const fileName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+        const destPath = path.join(db.UPLOADS_DIR, fileName);
+        fs.writeFileSync(destPath, buf);
+        return sendJson(req, res, 201, { ok: true, imageUrl: `/uploads/projects/${fileName}` });
+      }
+
+      if (pathname === "/api/admin/projects" && method === "POST") {
+        const body = await readJsonBody(req);
+        const title = String(body.title || "").trim().slice(0, 140);
+        const area = String(body.area || "").trim().slice(0, 140);
+        const description = String(body.description || "").trim().slice(0, 400);
+        const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+
+        if (!title || !area) {
+          return sendJson(req, res, 400, { error: "يرجى كتابة اسم المشروع والمنطقة." });
+        }
+
+        const project = db.addProject({ title, area, description, imageUrl });
+        return sendJson(req, res, 201, { ok: true, project, projects: db.getProjects() });
+      }
+
+      const projectMatch = pathname.match(/^\/api\/admin\/projects\/(\d+)$/);
+      if (projectMatch) {
+        const projectId = Number(projectMatch[1]);
+        if (method === "PUT") {
+          const existing = db.getProjectById(projectId);
+          if (!existing) return sendJson(req, res, 404, { error: "المشروع غير موجود." });
+
+          const body = await readJsonBody(req);
+          const title = String(body.title || "").trim().slice(0, 140);
+          const area = String(body.area || "").trim().slice(0, 140);
+          const description = String(body.description || "").trim().slice(0, 400);
+          const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+
+          if (!title || !area) {
+            return sendJson(req, res, 400, { error: "يرجى كتابة اسم المشروع والمنطقة." });
+          }
+
+          if (existing.image_url && existing.image_url !== imageUrl) {
+            removeUploadedImageIfLocal(existing.image_url);
+          }
+
+          const project = db.updateProject(projectId, { title, area, description, imageUrl });
+          return sendJson(req, res, 200, { ok: true, project, projects: db.getProjects() });
+        }
+
+        if (method === "DELETE") {
+          const removed = db.deleteProject(projectId);
+          if (!removed) return sendJson(req, res, 404, { error: "المشروع غير موجود." });
+          if (removed.image_url) {
+            removeUploadedImageIfLocal(removed.image_url);
+          }
+          return sendJson(req, res, 200, { ok: true, projects: db.getProjects() });
+        }
+      }
+
+      if (pathname === "/api/admin/content" && method === "PUT") {
+        const body = await readJsonBody(req);
+
+        if (body.promo && typeof body.promo === "object") {
+          db.saveSettings({
+            promo_enabled: body.promo.enabled ? "true" : "false",
+            promo_badge: String(body.promo.badge || "عرض خاص").trim().slice(0, 40),
+            promo_title: String(body.promo.title || "عروض رأس السنة").trim().slice(0, 120),
+            promo_discount: String(body.promo.discount || "50%").trim().slice(0, 30),
+            promo_end_date: String(body.promo.endDate || "5/1").trim().slice(0, 40)
+          });
+        }
+
+        if (Array.isArray(body.services)) {
+          const cleaned = body.services
+            .map((s) => ({
+              icon_key: String(s.icon_key || "design").trim(),
+              title: String(s.title || "").trim().slice(0, 120),
+              description: String(s.description || "").trim().slice(0, 500)
+            }))
+            .filter((s) => s.title && s.description);
+          if (cleaned.length > 0) {
+            db.replaceServices(cleaned);
+          }
+        }
+
+        if (Array.isArray(body.faqs)) {
+          const cleanedFaqs = body.faqs
+            .map((f) => ({
+              question: String(f.question || "").trim().slice(0, 220),
+              answer: String(f.answer || "").trim().slice(0, 1000)
+            }))
+            .filter((f) => f.question && f.answer);
+          db.replaceFaqs(cleanedFaqs);
+        }
+
+        const publicData = db.getPublicSiteData();
+        return sendJson(req, res, 200, {
+          ok: true,
+          promo: publicData.promo,
+          services: publicData.services,
+          faqs: publicData.faqs,
+          stats: db.getStats()
+        });
+      }
+
+      if (pathname === "/api/admin/settings" && method === "PUT") {
+        const body = await readJsonBody(req);
+        const social = body.social && typeof body.social === "object" ? body.social : {};
+        db.saveSettings({
+          phone: String(body.phone || "").trim().slice(0, 80),
+          whatsapp: String(body.whatsapp || "").trim().slice(0, 80),
+          address: String(body.address || "").trim().slice(0, 200),
+          working_hours: String(body.workingHours || "").trim().slice(0, 160),
+          social_facebook: String(social.facebook || "").trim().slice(0, 300),
+          social_instagram: String(social.instagram || "").trim().slice(0, 300),
+          social_tiktok: String(social.tiktok || "").trim().slice(0, 300),
+          social_youtube: String(social.youtube || "").trim().slice(0, 300)
+        });
+        const publicData = db.getPublicSiteData();
+        return sendJson(req, res, 200, { ok: true, settings: publicData.settings });
+      }
+
+      return sendJson(req, res, 404, { error: "المسار غير موجود." });
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. حماية الملفات الحساسة وتقديم صفحات HTML والملفات الثابتة
+    // -----------------------------------------------------------------------
+    if (method !== "GET" && method !== "HEAD") {
+      return sendText(req, res, 405, "Method Not Allowed");
+    }
+
+    if (
+      pathname.startsWith("/data") ||
+      pathname.startsWith("/storage") ||
+      BLOCKED_EXACT.has(pathname) ||
+      pathname.includes("/.")
+    ) {
+      return sendText(req, res, 403, "Forbidden");
+    }
+
+    if (pathname === "/" || pathname === "/index.html") {
+      return serveHtmlWithSiteData(req, res);
+    }
+
+    if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin.html") {
+      return serveStaticFile(req, res, path.join(ROOT_DIR, "admin.html"), "no-store");
+    }
+
+    if (pathname.startsWith("/uploads/projects/")) {
+      const fileName = path.basename(pathname);
+      const uploadPath = path.join(db.UPLOADS_DIR, fileName);
+      if (!uploadPath.startsWith(db.UPLOADS_DIR)) {
+        return sendText(req, res, 403, "Forbidden");
+      }
+      return serveStaticFile(req, res, uploadPath, "public, max-age=604800");
+    }
+
+    const safeRel = pathname.replace(/^\/+/, "");
+    const fullPath = path.normalize(path.join(ROOT_DIR, safeRel));
+    if (!fullPath.startsWith(ROOT_DIR)) {
+      return sendText(req, res, 403, "Forbidden");
+    }
+
+    return serveStaticFile(req, res, fullPath, "public, max-age=3600");
+  } catch (err) {
+    if (err && err.message === "PAYLOAD_TOO_LARGE") {
+      return sendJson(req, res, 413, { error: "حجم الملف أكبر من الحد المسموح (8 ميجابايت)." });
+    }
+    if (err && err.message === "INVALID_JSON") {
+      return sendJson(req, res, 400, { error: "تنسيق البيانات المرسلة غير صالح." });
+    }
+    if (err && err.message === "INVALID_BACKUP") {
+      return sendJson(req, res, 400, { error: "ملف النسخة الاحتياطية غير صالح." });
+    }
+    console.error("Server error:", err);
+    return sendJson(req, res, 500, { error: "حدث خطأ غير متوقع في الخادم." });
+  }
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Alnimr Contracting site & admin running at http://localhost:${PORT}`);
+});

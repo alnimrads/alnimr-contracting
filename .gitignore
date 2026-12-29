@@ -1,0 +1,12 @@
+data/
+storage/
+*.db
+*.db-wal
+*.db-shm
+uploads/projects/*
+!uploads/projects/.gitkeep
+.env
+.env.*
+node_modules/
+.DS_Store
+Thumbs.db

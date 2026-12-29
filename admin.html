@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة التحكم | شركة النمر البصري للمقاولات والعقار (THE TIGER)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1b2a3f">
+  <link rel="icon" type="image/jpeg" href="/assets/logo.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <!-- شاشة التحقق المبدئي -->
+  <div id="auth-loading" class="auth-screen">
+    <div class="auth-card auth-card--center">
+      <p>جاري التحقق من حالة الأمان...</p>
+    </div>
+  </div>
+
+  <!-- شاشة إعداد كلمة السر لأول مرة -->
+  <div id="setup-screen" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo-frame">
+          <img src="/assets/logo.jpg" alt="شعار شركة النمر البصري" width="56" height="56">
+        </span>
+        <div>
+          <h1>إعداد كلمة سر لوحة التحكم لأول مرة</h1>
+          <p>شركة النمر البصري للمقاولات والعقار · THE TIGER</p>
+        </div>
+      </div>
+      <p class="auth-note">
+        اختر كلمة سر قوية لحماية لوحة الإدارة (8 أحرف على الأقل). تُحفظ كلمة السر مشفرة بالكامل ولا توجد كلمة سر افتراضية.
+      </p>
+      <form id="setup-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="setup-password">كلمة السر الجديدة</label>
+          <input id="setup-password" type="password" autocomplete="new-password" minlength="8" required placeholder="8 أحرف أو أكثر">
+        </div>
+        <div class="field">
+          <label for="setup-confirm">تأكيد كلمة السر</label>
+          <input id="setup-confirm" type="password" autocomplete="new-password" minlength="8" required placeholder="أعد كتابة كلمة السر">
+        </div>
+        <p id="setup-error" class="alert alert--error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-gold btn-block">حفظ كلمة السر والدخول</button>
+      </form>
+      <a href="/" class="auth-back-link">العودة إلى الموقع الرئيسي</a>
+    </div>
+  </div>
+
+  <!-- شاشة تسجيل الدخول -->
+  <div id="login-screen" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo-frame">
+          <img src="/assets/logo.jpg" alt="شعار شركة النمر البصري" width="56" height="56">
+        </span>
+        <div>
+          <h1>دخول لوحة التحكم</h1>
+          <p>شركة النمر البصري للمقاولات والعقار · THE TIGER</p>
+        </div>
+      </div>
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="login-password">كلمة السر</label>
+          <input id="login-password" type="password" autocomplete="current-password" required placeholder="أدخل كلمة السر">
+        </div>
+        <p id="login-error" class="alert alert--error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-gold btn-block">تسجيل الدخول</button>
+      </form>
+      <a href="/" class="auth-back-link">العودة إلى الموقع الرئيسي</a>
+    </div>
+  </div>
+
+  <!-- هيكل لوحة التحكم (مخفي وفارغ تماماً قبل المصادقة) -->
+  <div id="admin-shell" class="admin-shell" hidden>
+    <header class="admin-header">
+      <div class="container admin-header__inner">
+        <div class="admin-brand">
+          <span class="logo-frame logo-frame--sm">
+            <img src="/assets/logo.jpg" alt="شعار شركة النمر البصري" width="46" height="46">
+          </span>
+          <div>
+            <strong>لوحة تحكم شركة النمر البصري</strong>
+            <span>THE TIGER · إدارة الموقع والطلبات</span>
+          </div>
+        </div>
+
+        <div class="admin-header__actions">
+          <span id="header-new-badge" class="new-badge" title="عدد الطلبات الجديدة">
+            طلبات جديدة: <strong id="header-new-count">0</strong>
+          </span>
+          <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">معاينة الموقع</a>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">تسجيل الخروج</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+      <div id="setup-readiness-banner" class="readiness-banner" hidden>
+        <p>تنبيه قبل مشاركة الرابط مع الزبائن: أضف رقم الواتساب والعنوان من تبويب (إعدادات الموقع) لتفعيل أزرار الواتساب المباشرة في الموقع.</p>
+        <button type="button" id="go-settings-btn" class="btn btn-gold btn-sm">إكمال الإعدادات</button>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- الإحصائيات البسيطة والرسم البياني -->
+      <section class="stats-section" aria-label="إحصائيات الطلبات">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">طلبات اليوم</span>
+            <strong id="kpi-today" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card kpi-card--highlight">
+            <span class="kpi-label">الطلبات الجديدة</span>
+            <strong id="kpi-new" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">تم التواصل / مكتمل</span>
+            <strong id="kpi-handled" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">إجمالي الطلبات</span>
+            <strong id="kpi-total" class="kpi-value">0</strong>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <h2>الطلبات حسب نوع الخدمة</h2>
+            <span>توزيع تلقائي من قاعدة البيانات</span>
+          </div>
+          <div id="service-chart" class="bar-chart"></div>
+        </div>
+      </section>
+
+      <!-- تبويبات الأقسام الإدارية -->
+      <nav class="admin-tabs" aria-label="أقسام لوحة التحكم">
+        <button type="button" class="tab-btn is-active" data-tab="orders">
+          الطلبات
+          <span id="tab-new-count" class="tab-pill">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="projects">إدارة المشاريع</button>
+        <button type="button" class="tab-btn" data-tab="content">إدارة المحتوى</button>
+        <button type="button" class="tab-btn" data-tab="settings">إعدادات الموقع</button>
+      </nav>
+
+      <!-- 1. قسم الطلبات -->
+      <section id="tab-orders" class="tab-panel">
+        <div class="panel-card">
+          <div class="panel-toolbar">
+            <div class="toolbar-filters">
+              <input id="order-search" type="search" placeholder="بحث بالاسم، الهاتف، أو المنطقة...">
+              <select id="order-status-filter" aria-label="فلترة حسب الحالة">
+                <option value="all">كل الحالات</option>
+                <option value="new">جديد</option>
+                <option value="contacted">تم التواصل</option>
+                <option value="completed">مكتمل</option>
+              </select>
+              <select id="order-service-filter" aria-label="فلترة حسب الخدمة">
+                <option value="all">كل الخدمات</option>
+              </select>
+            </div>
+            <a href="/api/admin/orders/export.csv" class="btn btn-gold btn-sm">تصدير Excel / CSV</a>
+          </div>
+
+          <div id="orders-container" class="orders-container"></div>
+        </div>
+      </section>
+
+      <!-- 2. قسم إدارة المشاريع -->
+      <section id="tab-projects" class="tab-panel" hidden>
+        <div class="two-col-grid">
+          <div class="panel-card">
+            <h2 id="project-form-title" class="panel-title">إضافة مشروع جديد</h2>
+            <form id="project-form" class="admin-form" novalidate>
+              <input id="project-id" type="hidden">
+              <div class="field">
+                <label for="project-title">اسم المشروع</label>
+                <input id="project-title" type="text" required placeholder="مثال: دار سكنية حديثة">
+              </div>
+              <div class="field">
+                <label for="project-area">المنطقة</label>
+                <input id="project-area" type="text" required placeholder="مثال: البصرة — الجزائر">
+              </div>
+              <div class="field">
+                <label for="project-desc">وصف قصير</label>
+                <textarea id="project-desc" rows="3" placeholder="نبذة مختصرة عن المشروع..."></textarea>
+              </div>
+              <div class="field">
+                <label for="project-image-input">صورة المشروع (من جهازك)</label>
+                <input id="project-image-input" type="file" accept="image/jpeg,image/png,image/webp">
+                <input id="project-image-url" type="hidden">
+              </div>
+              <div id="project-preview-wrap" class="upload-preview" hidden>
+                <img id="project-preview-img" src="" alt="معاينة صورة المشروع">
+                <button type="button" id="project-clear-img" class="btn btn-ghost btn-sm">إزالة الصورة</button>
+              </div>
+              <div class="form-actions">
+                <button type="submit" id="project-save-btn" class="btn btn-gold">حفظ المشروع</button>
+                <button type="button" id="project-cancel-edit" class="btn btn-outline" hidden>إلغاء التعديل</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <h2 class="panel-title">المشاريع المضافة بالموقع</h2>
+            <div id="admin-projects-list" class="admin-projects-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. قسم إدارة المحتوى -->
+      <section id="tab-content" class="tab-panel" hidden>
+        <div class="content-stack">
+          <div class="panel-card">
+            <h2 class="panel-title">شريط العرض أعلى الموقع</h2>
+            <form id="promo-form" class="admin-form">
+              <label class="switch-row">
+                <input id="promo-enabled" type="checkbox">
+                <span>إظهار شريط العرض في الموقع</span>
+              </label>
+              <div class="form-grid-3">
+                <div class="field">
+                  <label for="promo-title">عنوان العرض</label>
+                  <input id="promo-title" type="text" required>
+                </div>
+                <div class="field">
+                  <label for="promo-discount">نسبة الخصم</label>
+                  <input id="promo-discount" type="text" required placeholder="50%">
+                </div>
+                <div class="field">
+                  <label for="promo-end-date">تاريخ الانتهاء</label>
+                  <input id="promo-end-date" type="text" required placeholder="5/1">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-gold">حفظ شريط العرض</button>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <h2 class="panel-title">نصوص الخدمات</h2>
+            <form id="services-form" class="admin-form">
+              <div id="admin-services-list" class="editable-list"></div>
+              <button type="submit" class="btn btn-gold">حفظ تعديلات الخدمات</button>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head-row">
+              <h2 class="panel-title">الأسئلة الشائعة وأجوبتها</h2>
+              <button type="button" id="add-faq-btn" class="btn btn-outline btn-sm">+ إضافة سؤال</button>
+            </div>
+            <form id="faqs-form" class="admin-form">
+              <div id="admin-faqs-list" class="editable-list"></div>
+              <button type="submit" class="btn btn-gold">حفظ الأسئلة الشائعة</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. قسم إعدادات الموقع -->
+      <section id="tab-settings" class="tab-panel" hidden>
+        <div class="two-col-grid">
+          <div class="panel-card">
+            <h2 class="panel-title">معلومات الشركة والتواصل</h2>
+            <form id="settings-form" class="admin-form">
+              <div class="field">
+                <label for="set-phone">رقم الهاتف</label>
+                <input id="set-phone" type="text" dir="ltr" placeholder="0770XXXXXXX">
+              </div>
+              <div class="field">
+                <label for="set-whatsapp">رقم الواتساب</label>
+                <input id="set-whatsapp" type="text" dir="ltr" placeholder="0770XXXXXXX">
+              </div>
+              <div class="field">
+                <label for="set-address">العنوان</label>
+                <input id="set-address" type="text" placeholder="البصرة — ...">
+              </div>
+              <div class="field">
+                <label for="set-hours">ساعات العمل</label>
+                <input id="set-hours" type="text" placeholder="السبت إلى الخميس: 9 صباحاً - 6 مساءً">
+              </div>
+
+              <h3 class="sub-heading">روابط التواصل الاجتماعي</h3>
+              <div class="field">
+                <label for="set-fb">فيسبوك (Facebook)</label>
+                <input id="set-fb" type="url" dir="ltr" placeholder="https://facebook.com/...">
+              </div>
+              <div class="field">
+                <label for="set-ig">إنستغرام (Instagram)</label>
+                <input id="set-ig" type="url" dir="ltr" placeholder="https://instagram.com/...">
+              </div>
+              <div class="field">
+                <label for="set-tt">تيك توك (TikTok)</label>
+                <input id="set-tt" type="url" dir="ltr" placeholder="https://tiktok.com/@...">
+              </div>
+              <div class="field">
+                <label for="set-yt">يوتيوب (YouTube)</label>
+                <input id="set-yt" type="url" dir="ltr" placeholder="https://youtube.com/@...">
+              </div>
+
+              <button type="submit" class="btn btn-gold">حفظ إعدادات الموقع</button>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <h2 class="panel-title">تغيير كلمة سر لوحة التحكم</h2>
+            <form id="password-form" class="admin-form">
+              <div class="field">
+                <label for="pwd-current">كلمة السر الحالية</label>
+                <input id="pwd-current" type="password" autocomplete="current-password" required>
+              </div>
+              <div class="field">
+                <label for="pwd-new">كلمة السر الجديدة (8 أحرف فأكثر)</label>
+                <input id="pwd-new" type="password" autocomplete="new-password" minlength="8" required>
+              </div>
+              <div class="field">
+                <label for="pwd-confirm">تأكيد كلمة السر الجديدة</label>
+                <input id="pwd-confirm" type="password" autocomplete="new-password" minlength="8" required>
+              </div>
+              <button type="submit" class="btn btn-outline">تحديث كلمة السر</button>
+            </form>
+
+            <hr class="divider">
+            <h2 class="panel-title">النسخ الاحتياطي للبيانات</h2>
+            <div class="admin-form">
+              <a href="/api/admin/backup.json" class="btn btn-gold">تحميل نسخة احتياطية كاملة (JSON)</a>
+              <div class="field">
+                <label for="restore-file-input">استعادة نسخة احتياطية سابقة</label>
+                <input id="restore-file-input" type="file" accept="application/json">
+              </div>
+              <button type="button" id="restore-backup-btn" class="btn btn-outline">استعادة البيانات الآن</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/admin.js"></script>
+</body>
+</html>

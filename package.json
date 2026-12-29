@@ -1,0 +1,12 @@
+{
+  "name": "alnimr-contracting",
+  "version": "1.0.0",
+  "private": true,
+  "description": "موقع ولوحة تحكم شركة النمر البصري للمقاولات والعقار (THE TIGER)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

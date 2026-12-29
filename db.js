@@ -1,0 +1,666 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { DatabaseSync } = require("node:sqlite");
+
+const ROOT_DIR = __dirname;
+const STORAGE_ROOT = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT_DIR;
+const DATA_DIR = path.join(STORAGE_ROOT, "data");
+const UPLOADS_DIR = path.join(STORAGE_ROOT, "uploads", "projects");
+const DB_PATH = path.join(DATA_DIR, "alnimr.db");
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+const db = new DatabaseSync(DB_PATH);
+db.exec("PRAGMA journal_mode = WAL;");
+db.exec("PRAGMA foreign_keys = ON;");
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS admin_auth (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS admin_sessions (
+    token_hash TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    area TEXT NOT NULL,
+    service TEXT NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'completed')),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    area TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    image_url TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS services (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    icon_key TEXT NOT NULL DEFAULT 'design',
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS faqs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`);
+
+function seedInitialData() {
+  const serviceCount = db.prepare("SELECT COUNT(*) AS count FROM services").get().count;
+  if (serviceCount === 0) {
+    const insertService = db.prepare(
+      "INSERT INTO services (icon_key, title, description, sort_order) VALUES (?, ?, ?, ?)"
+    );
+    const initialServices = [
+      {
+        icon_key: "design",
+        title: "تصميم البيوت",
+        description:
+          "مخططات معمارية وتوزيع مساحات مدروس يناسب أرضك واحتياج عائلتك.\nواجهات عصرية ومجسمات ثلاثية الأبعاد توضح الشكل النهائي قبل التنفيذ.",
+        sort_order: 1
+      },
+      {
+        icon_key: "build",
+        title: "البناء وتسليم المفتاح",
+        description:
+          "تنفيذ كامل من الأساسات والهيكل وحتى التشطيبات النهائية الجاهزة للسكن.\nالتزام بالمواصفات المتفق عليها في العقد وبجدول عمل واضح ومنظم.",
+        sort_order: 2
+      },
+      {
+        icon_key: "supervise",
+        title: "الإشراف على التنفيذ",
+        description:
+          "متابعة ميدانية دقيقة لكل مرحلة لضمان مطابقة العمل للمخططات الهندسية.\nتدقيق جودة المواد والتنفيذ أولاً بأول لتفادي الأخطاء المكلفة.",
+        sort_order: 3
+      },
+      {
+        icon_key: "realestate",
+        title: "العقارات بيع وشراء",
+        description:
+          "توفير وبيع وشراء الأراضي والبيوت السكنية في مختلف مناطق البصرة.\nمعاينة وتثبيت تفاصيل العقار بوضوح وموثوقية بين البائع والمشتري.",
+        sort_order: 4
+      }
+    ];
+    for (const s of initialServices) {
+      insertService.run(s.icon_key, s.title, s.description, s.sort_order);
+    }
+  }
+
+  const faqCount = db.prepare("SELECT COUNT(*) AS count FROM faqs").get().count;
+  if (faqCount === 0) {
+    const insertFaq = db.prepare(
+      "INSERT INTO faqs (question, answer, sort_order) VALUES (?, ?, ?)"
+    );
+    const initialFaqs = [
+      {
+        question: "شكد ياخذ التصميم وقت؟",
+        answer:
+          "تعتمد المدة على مساحة الأرض وتفاصيل المخطط المطلوب، ونحدد لك جدول الإنجاز الدقيق فور الاستشارة الأولية وتثبيت متطلبات البيت.",
+        sort_order: 1
+      },
+      {
+        question: "أگدر أعدّل على المخطط؟",
+        answer:
+          "نعم، نعرض عليك المسودة المعمارية وتوزيع المساحات لمراجعتها وإجراء التعديلات اللازمة بالاتفاق وياك قبل الاعتماد النهائي.",
+        sort_order: 2
+      },
+      {
+        question: "تشتغلون خارج البصرة؟",
+        answer:
+          "مركز عملنا الرئيسي في محافظة البصرة لكافة أعمال التصميم والبناء والإشراف، أما المشاريع خارج البصرة فيتم دراستها والاتفاق عليها حسب طبيعة وموقع المشروع.",
+        sort_order: 3
+      },
+      {
+        question: "شلون نبدي؟",
+        answer:
+          "أرسل تفاصيلك عبر نموذج التواصل بالأسفل مع ذكر المنطقة ومساحة الأرض ونوع الخدمة، وسيتواصل معك فريقنا لترتيب الاستشارة أو معاينة الأرض.",
+        sort_order: 4
+      }
+    ];
+    for (const f of initialFaqs) {
+      insertFaq.run(f.question, f.answer, f.sort_order);
+    }
+  }
+
+  const defaultSettings = {
+    phone: "",
+    whatsapp: "",
+    address: "",
+    working_hours: "",
+    social_facebook: "",
+    social_instagram: "",
+    social_tiktok: "",
+    social_youtube: "",
+    promo_enabled: "true",
+    promo_badge: "عرض خاص",
+    promo_title: "عروض رأس السنة",
+    promo_discount: "50%",
+    promo_end_date: "5/1"
+  };
+
+  const insertSetting = db.prepare(
+    "INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)"
+  );
+  for (const [key, value] of Object.entries(defaultSettings)) {
+    insertSetting.run(key, value);
+  }
+
+  // تنظيف أي قيم مؤقتة بصيغة [...] من الإعدادات أو الأسئلة الشائعة
+  const cleanPlaceholderKeys = ["phone", "whatsapp", "address", "working_hours"];
+  const clearSetting = db.prepare("UPDATE site_settings SET value = '' WHERE key = ? AND value LIKE '[%]'");
+  for (const k of cleanPlaceholderKeys) {
+    clearSetting.run(k);
+  }
+
+  const faqReplacements = [
+    [
+      "تعتمد المدة على مساحة الأرض ومتطلبات التصميم، وتُحدد المدة المتوقعة بالضبط عند الاستشارة الأولية ([مدة إنجاز التصميم]).",
+      "تعتمد المدة على مساحة الأرض وتفاصيل المخطط المطلوب، ونحدد لك جدول الإنجاز الدقيق فور الاستشارة الأولية وتثبيت متطلبات البيت."
+    ],
+    [
+      "نعم، نعرض عليك المسودة الأولية للمخطط وتوزيع المساحات لمراجعتها وتعديلها قبل الاعتماد النهائي ([تفاصيل التعديلات المتاحة قبل الاعتماد]).",
+      "نعم، نعرض عليك المسودة المعمارية وتوزيع المساحات لمراجعتها وإجراء التعديلات اللازمة بالاتفاق وياك قبل الاعتماد النهائي."
+    ],
+    [
+      "مركز عملنا الرئيسي هو محافظة البصرة، وبالنسبة لطلبات التصميم أو التنفيذ خارج المحافظة يتم الاتفاق حسب موقع المشروع ([نطاق العمل خارج البصرة]).",
+      "مركز عملنا الرئيسي في محافظة البصرة لكافة أعمال التصميم والبناء والإشراف، أما المشاريع خارج البصرة فيتم دراستها والاتفاق عليها حسب طبيعة وموقع المشروع."
+    ],
+    [
+      "تواصل ويانا عبر نموذج التواصل بالأسفل أو مباشرة على الواتساب مع ذكر المنطقة ومساحة الأرض ونوع الخدمة، ونرتب موعد الاستشارة أو المعاينة.",
+      "أرسل تفاصيلك عبر نموذج التواصل بالأسفل مع ذكر المنطقة ومساحة الأرض ونوع الخدمة، وسيتواصل معك فريقنا لترتيب الاستشارة أو معاينة الأرض."
+    ]
+  ];
+  const updateOldFaq = db.prepare("UPDATE faqs SET answer = ? WHERE answer = ?");
+  for (const [oldAns, newAns] of faqReplacements) {
+    updateOldFaq.run(newAns, oldAns);
+  }
+}
+
+seedInitialData();
+
+// ---------------------------------------------------------------------------
+// التشفير وإدارة الجلسات
+// ---------------------------------------------------------------------------
+function hashPassword(plain) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(plain, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(plain, stored) {
+  if (typeof stored !== "string" || !stored.startsWith("scrypt:")) return false;
+  const parts = stored.split(":");
+  if (parts.length !== 3) return false;
+  const salt = parts[1];
+  const expectedHex = parts[2];
+  const actualBuf = crypto.scryptSync(plain, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function hashToken(rawToken) {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+function isAdminConfigured() {
+  const row = db.prepare("SELECT id FROM admin_auth WHERE id = 1").get();
+  return Boolean(row);
+}
+
+function setupAdminPassword(plainPassword) {
+  if (isAdminConfigured()) {
+    throw new Error("ADMIN_ALREADY_CONFIGURED");
+  }
+  const now = new Date().toISOString();
+  const hash = hashPassword(plainPassword);
+  db.prepare(
+    "INSERT INTO admin_auth (id, password_hash, created_at, updated_at) VALUES (1, ?, ?, ?)"
+  ).run(hash, now, now);
+}
+
+function verifyAdminLogin(plainPassword) {
+  const row = db.prepare("SELECT password_hash FROM admin_auth WHERE id = 1").get();
+  if (!row) return false;
+  return verifyPassword(plainPassword, row.password_hash);
+}
+
+function updateAdminPassword(currentPassword, newPassword) {
+  if (!verifyAdminLogin(currentPassword)) {
+    return false;
+  }
+  const now = new Date().toISOString();
+  const hash = hashPassword(newPassword);
+  db.prepare("UPDATE admin_auth SET password_hash = ?, updated_at = ? WHERE id = 1").run(hash, now);
+  return true;
+}
+
+function createSession() {
+  const now = Date.now();
+  db.prepare("DELETE FROM admin_sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashToken(rawToken);
+  const createdAt = new Date(now).toISOString();
+  const expiresAt = new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare(
+    "INSERT INTO admin_sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)"
+  ).run(tokenHash, createdAt, expiresAt);
+  return rawToken;
+}
+
+function validateSession(rawToken) {
+  if (!rawToken || typeof rawToken !== "string") return false;
+  const tokenHash = hashToken(rawToken);
+  const row = db
+    .prepare("SELECT token_hash, expires_at FROM admin_sessions WHERE token_hash = ?")
+    .get(tokenHash);
+  if (!row) return false;
+  if (row.expires_at <= new Date().toISOString()) {
+    db.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").run(tokenHash);
+    return false;
+  }
+  return true;
+}
+
+function deleteSession(rawToken) {
+  if (!rawToken || typeof rawToken !== "string") return;
+  const tokenHash = hashToken(rawToken);
+  db.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").run(tokenHash);
+}
+
+// ---------------------------------------------------------------------------
+// قراءة وتحديث الإعدادات والمحتوى العام
+// ---------------------------------------------------------------------------
+function getSettingsMap() {
+  const rows = db.prepare("SELECT key, value FROM site_settings").all();
+  const map = {};
+  for (const row of rows) {
+    map[row.key] = row.value;
+  }
+  return map;
+}
+
+function getServices() {
+  return db
+    .prepare("SELECT id, icon_key, title, description, sort_order FROM services ORDER BY sort_order ASC, id ASC")
+    .all();
+}
+
+function getFaqs() {
+  return db
+    .prepare("SELECT id, question, answer, sort_order FROM faqs ORDER BY sort_order ASC, id ASC")
+    .all();
+}
+
+function getProjects() {
+  return db
+    .prepare(
+      "SELECT id, title, area, description, image_url, sort_order, created_at FROM projects ORDER BY sort_order ASC, id DESC"
+    )
+    .all();
+}
+
+function getPublicSiteData() {
+  const raw = getSettingsMap();
+  return {
+    settings: {
+      phone: raw.phone || "",
+      whatsapp: raw.whatsapp || "",
+      address: raw.address || "",
+      workingHours: raw.working_hours || "",
+      social: {
+        facebook: raw.social_facebook || "",
+        instagram: raw.social_instagram || "",
+        tiktok: raw.social_tiktok || "",
+        youtube: raw.social_youtube || ""
+      }
+    },
+    promo: {
+      enabled: raw.promo_enabled !== "false",
+      badge: raw.promo_badge || "عرض خاص",
+      title: raw.promo_title || "عروض رأس السنة",
+      discount: raw.promo_discount || "50%",
+      endDate: raw.promo_end_date || "5/1"
+    },
+    services: getServices(),
+    projects: getProjects(),
+    faqs: getFaqs()
+  };
+}
+
+// ---------------------------------------------------------------------------
+// الطلبات والإحصائيات
+// ---------------------------------------------------------------------------
+function baghdadDateKey(isoOrDate) {
+  const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  // Asia/Baghdad is UTC+3 year-round without DST
+  const shifted = new Date(d.getTime() + 3 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function createOrder({ name, phone, area, service, message }) {
+  const createdAt = new Date().toISOString();
+  const res = db
+    .prepare(
+      "INSERT INTO orders (name, phone, area, service, message, status, created_at) VALUES (?, ?, ?, ?, ?, 'new', ?)"
+    )
+    .run(name, phone, area, service, message || "", createdAt);
+  return Number(res.lastInsertRowid);
+}
+
+function getOrders() {
+  return db
+    .prepare(
+      "SELECT id, name, phone, area, service, message, status, created_at FROM orders ORDER BY id DESC"
+    )
+    .all();
+}
+
+function updateOrderStatus(id, status) {
+  const res = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, id);
+  if (res.changes === 0) return null;
+  return db
+    .prepare(
+      "SELECT id, name, phone, area, service, message, status, created_at FROM orders WHERE id = ?"
+    )
+    .get(id);
+}
+
+function deleteOrder(id) {
+  const res = db.prepare("DELETE FROM orders WHERE id = ?").run(id);
+  return res.changes > 0;
+}
+
+function getStats() {
+  const orders = getOrders();
+  const todayKey = baghdadDateKey(new Date());
+
+  let todayCount = 0;
+  let newCount = 0;
+  let contactedCount = 0;
+  let completedCount = 0;
+
+  const serviceCounts = new Map();
+  for (const s of getServices()) {
+    serviceCounts.set(s.title, 0);
+  }
+
+  for (const order of orders) {
+    if (baghdadDateKey(order.created_at) === todayKey) {
+      todayCount += 1;
+    }
+    if (order.status === "new") newCount += 1;
+    else if (order.status === "contacted") contactedCount += 1;
+    else if (order.status === "completed") completedCount += 1;
+
+    serviceCounts.set(order.service, (serviceCounts.get(order.service) || 0) + 1);
+  }
+
+  const byService = Array.from(serviceCounts.entries()).map(([service, count]) => ({
+    service,
+    count
+  }));
+
+  return {
+    todayCount,
+    newCount,
+    contactedCount,
+    completedCount,
+    totalCount: orders.length,
+    byService
+  };
+}
+
+// ---------------------------------------------------------------------------
+// إدارة المشاريع والمحتوى والإعدادات
+// ---------------------------------------------------------------------------
+function addProject({ title, area, description, imageUrl }) {
+  const createdAt = new Date().toISOString();
+  const res = db
+    .prepare(
+      "INSERT INTO projects (title, area, description, image_url, sort_order, created_at) VALUES (?, ?, ?, ?, 0, ?)"
+    )
+    .run(title, area, description || "", imageUrl || "", createdAt);
+  return db
+    .prepare(
+      "SELECT id, title, area, description, image_url, sort_order, created_at FROM projects WHERE id = ?"
+    )
+    .get(Number(res.lastInsertRowid));
+}
+
+function getProjectById(id) {
+  return db
+    .prepare(
+      "SELECT id, title, area, description, image_url, sort_order, created_at FROM projects WHERE id = ?"
+    )
+    .get(id);
+}
+
+function updateProject(id, { title, area, description, imageUrl }) {
+  const res = db
+    .prepare("UPDATE projects SET title = ?, area = ?, description = ?, image_url = ? WHERE id = ?")
+    .run(title, area, description || "", imageUrl || "", id);
+  if (res.changes === 0) return null;
+  return getProjectById(id);
+}
+
+function deleteProject(id) {
+  const existing = getProjectById(id);
+  if (!existing) return null;
+  db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  return existing;
+}
+
+function saveSettings(entries) {
+  const upsert = db.prepare(
+    "INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  );
+  db.exec("BEGIN");
+  try {
+    for (const [key, value] of Object.entries(entries)) {
+      upsert.run(key, String(value ?? ""));
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+function replaceServices(list) {
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM services");
+    const insert = db.prepare(
+      "INSERT INTO services (icon_key, title, description, sort_order) VALUES (?, ?, ?, ?)"
+    );
+    list.forEach((item, idx) => {
+      insert.run(
+        item.icon_key || "design",
+        String(item.title || "").trim(),
+        String(item.description || "").trim(),
+        idx + 1
+      );
+    });
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return getServices();
+}
+
+function replaceFaqs(list) {
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM faqs");
+    const insert = db.prepare("INSERT INTO faqs (question, answer, sort_order) VALUES (?, ?, ?)");
+    list.forEach((item, idx) => {
+      insert.run(String(item.question || "").trim(), String(item.answer || "").trim(), idx + 1);
+    });
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return getFaqs();
+}
+
+function checkHealth() {
+  const row = db.prepare("SELECT 1 AS ok").get();
+  return Boolean(row && row.ok === 1);
+}
+
+function exportBackupData() {
+  return {
+    exportedAt: new Date().toISOString(),
+    settings: getSettingsMap(),
+    services: getServices(),
+    faqs: getFaqs(),
+    projects: getProjects(),
+    orders: getOrders()
+  };
+}
+
+function importBackupData(payload) {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("INVALID_BACKUP");
+  }
+  db.exec("BEGIN");
+  try {
+    if (payload.settings && typeof payload.settings === "object") {
+      const upsert = db.prepare(
+        "INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+      );
+      for (const [k, v] of Object.entries(payload.settings)) {
+        upsert.run(String(k), String(v ?? ""));
+      }
+    }
+
+    if (Array.isArray(payload.services) && payload.services.length) {
+      db.exec("DELETE FROM services");
+      const insSvc = db.prepare(
+        "INSERT INTO services (icon_key, title, description, sort_order) VALUES (?, ?, ?, ?)"
+      );
+      payload.services.forEach((s, idx) => {
+        insSvc.run(
+          String(s.icon_key || "design"),
+          String(s.title || "").trim(),
+          String(s.description || "").trim(),
+          idx + 1
+        );
+      });
+    }
+
+    if (Array.isArray(payload.faqs)) {
+      db.exec("DELETE FROM faqs");
+      const insFaq = db.prepare("INSERT INTO faqs (question, answer, sort_order) VALUES (?, ?, ?)");
+      payload.faqs.forEach((f, idx) => {
+        insFaq.run(String(f.question || "").trim(), String(f.answer || "").trim(), idx + 1);
+      });
+    }
+
+    if (Array.isArray(payload.projects)) {
+      db.exec("DELETE FROM projects");
+      const insProj = db.prepare(
+        "INSERT INTO projects (title, area, description, image_url, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      );
+      payload.projects.forEach((p, idx) => {
+        insProj.run(
+          String(p.title || "").trim(),
+          String(p.area || "").trim(),
+          String(p.description || "").trim(),
+          String(p.image_url || "").trim(),
+          Number(p.sort_order || idx),
+          String(p.created_at || new Date().toISOString())
+        );
+      });
+    }
+
+    if (Array.isArray(payload.orders)) {
+      db.exec("DELETE FROM orders");
+      const insOrder = db.prepare(
+        "INSERT INTO orders (name, phone, area, service, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      );
+      for (const o of payload.orders) {
+        const status = ["new", "contacted", "completed"].includes(o.status) ? o.status : "new";
+        insOrder.run(
+          String(o.name || "").trim(),
+          String(o.phone || "").trim(),
+          String(o.area || "").trim(),
+          String(o.service || "").trim(),
+          String(o.message || "").trim(),
+          status,
+          String(o.created_at || new Date().toISOString())
+        );
+      }
+    }
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+module.exports = {
+  ROOT_DIR,
+  STORAGE_ROOT,
+  DATA_DIR,
+  UPLOADS_DIR,
+  DB_PATH,
+  db,
+  isAdminConfigured,
+  setupAdminPassword,
+  verifyAdminLogin,
+  updateAdminPassword,
+  createSession,
+  validateSession,
+  deleteSession,
+  getPublicSiteData,
+  createOrder,
+  getOrders,
+  updateOrderStatus,
+  deleteOrder,
+  getStats,
+  getProjects,
+  addProject,
+  getProjectById,
+  updateProject,
+  deleteProject,
+  saveSettings,
+  replaceServices,
+  replaceFaqs,
+  checkHealth,
+  exportBackupData,
+  importBackupData
+};
