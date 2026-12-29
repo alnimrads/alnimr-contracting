@@ -25,7 +25,8 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".svg": "image/svg+xml; charset=utf-8",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2"
 };
 
 const COMPRESSIBLE_EXTS = new Set([".html", ".css", ".js", ".json", ".svg", ".xml", ".txt", ".csv"]);
@@ -756,7 +757,11 @@ const server = http.createServer(async (req, res) => {
       return sendText(req, res, 403, "Forbidden");
     }
 
-    return serveStaticFile(req, res, fullPath, "public, max-age=3600");
+    const cacheHeader =
+      pathname.startsWith("/css/") || pathname.startsWith("/js/")
+        ? "no-cache"
+        : "public, max-age=3600";
+    return serveStaticFile(req, res, fullPath, cacheHeader);
   } catch (err) {
     if (err && err.message === "PAYLOAD_TOO_LARGE") {
       return sendJson(req, res, 413, { error: "حجم الملف أكبر من الحد المسموح (8 ميجابايت)." });
