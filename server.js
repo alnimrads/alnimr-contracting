@@ -10,6 +10,22 @@ const db = require("./db");
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = __dirname;
 const IS_VERCEL = Boolean(process.env.VERCEL);
+
+try {
+  fs.statSync(path.join(__dirname, "index.html"));
+  fs.statSync(path.join(__dirname, "admin.html"));
+  fs.statSync(path.join(__dirname, "css", "styles.css"));
+  fs.statSync(path.join(__dirname, "css", "admin.css"));
+  fs.statSync(path.join(__dirname, "js", "config.js"));
+  fs.statSync(path.join(__dirname, "js", "main.js"));
+  fs.statSync(path.join(__dirname, "js", "admin.js"));
+  fs.statSync(path.join(__dirname, "assets", "logo.jpg"));
+  fs.statSync(path.join(__dirname, "assets", "fonts", "nimr-display.woff2"));
+  fs.statSync(path.join(__dirname, "assets", "fonts", "nimr-text.woff2"));
+  fs.statSync(path.join(__dirname, "assets", "fonts", "nimr-text-bold.woff2"));
+} catch {
+  // Optional check for @vercel/nft static file tracing
+}
 const COOKIE_NAME = "alnimr_admin_session";
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = IS_VERCEL ? 3 * 1024 * 1024 : 8 * 1024 * 1024;
@@ -881,6 +897,34 @@ async function requestHandler(req, res) {
 
     if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin.html") {
       return serveStaticFile(req, res, path.join(ROOT_DIR, "admin.html"), "no-store");
+    }
+
+    if (pathname === "/css/styles.css") {
+      return serveStaticFile(req, res, path.join(__dirname, "css", "styles.css"), "no-cache");
+    }
+    if (pathname === "/css/admin.css") {
+      return serveStaticFile(req, res, path.join(__dirname, "css", "admin.css"), "no-cache");
+    }
+    if (pathname === "/js/config.js") {
+      return serveStaticFile(req, res, path.join(__dirname, "js", "config.js"), "no-cache");
+    }
+    if (pathname === "/js/main.js") {
+      return serveStaticFile(req, res, path.join(__dirname, "js", "main.js"), "no-cache");
+    }
+    if (pathname === "/js/admin.js") {
+      return serveStaticFile(req, res, path.join(__dirname, "js", "admin.js"), "no-cache");
+    }
+    if (pathname === "/assets/logo.jpg") {
+      return serveStaticFile(req, res, path.join(__dirname, "assets", "logo.jpg"), "public, max-age=86400");
+    }
+    if (pathname === "/assets/fonts/nimr-display.woff2") {
+      return serveStaticFile(req, res, path.join(__dirname, "assets", "fonts", "nimr-display.woff2"), "public, max-age=604800");
+    }
+    if (pathname === "/assets/fonts/nimr-text.woff2") {
+      return serveStaticFile(req, res, path.join(__dirname, "assets", "fonts", "nimr-text.woff2"), "public, max-age=604800");
+    }
+    if (pathname === "/assets/fonts/nimr-text-bold.woff2") {
+      return serveStaticFile(req, res, path.join(__dirname, "assets", "fonts", "nimr-text-bold.woff2"), "public, max-age=604800");
     }
 
     if (pathname.startsWith("/uploads/projects/")) {
