@@ -5,13 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>لوحة التحكم | شركة النمر البصري للمقاولات والعقار (THE TIGER)</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1b2a3f">
+  <meta name="theme-color" content="#122036">
   <link rel="icon" type="image/jpeg" href="/assets/logo.jpg">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/admin.css?v=20261230b">
+  <link rel="stylesheet" href="/css/admin.css?v=20261230c">
 </head>
 <body>
   <!-- شاشة التحقق المبدئي -->
@@ -40,7 +36,10 @@
         </div>
         <div class="field">
           <label for="login-password">الرمز السري</label>
-          <input id="login-password" type="password" dir="ltr" autocomplete="current-password" required placeholder="أدخل الرمز السري">
+          <div class="password-wrap">
+            <input id="login-password" type="password" dir="ltr" autocomplete="current-password" required placeholder="أدخل الرمز السري">
+            <button type="button" id="toggle-pwd-btn" class="pwd-toggle-btn" aria-label="إظهار الرمز السري">إظهار</button>
+          </div>
         </div>
         <p id="login-error" class="alert alert--error" role="alert" hidden></p>
         <button type="submit" class="btn btn-gold btn-block">تسجيل الدخول</button>
@@ -67,6 +66,7 @@
           <span id="header-new-badge" class="new-badge" title="عدد الطلبات الجديدة">
             طلبات جديدة: <strong id="header-new-count">0</strong>
           </span>
+          <button type="button" id="refresh-admin-btn" class="btn btn-ghost btn-sm" title="تحديث البيانات الآن">تحديث الآن</button>
           <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">معاينة الموقع</a>
           <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">تسجيل الخروج</button>
         </div>
@@ -378,6 +378,9 @@
     </main>
   </div>
 
-  <script src="/js/admin.js?v=20261230b"></script>
+  <!-- نموذج كشف الطلب الرسمي للطباعة (يظهر فقط عند الطباعة) -->
+  <section id="print-voucher" class="print-voucher" aria-hidden="true"></section>
+
+  <script src="/js/admin.js?v=20261230c"></script>
 </body>
 </html>

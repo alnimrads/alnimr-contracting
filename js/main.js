@@ -310,25 +310,25 @@
   }
 
   // -------------------------------------------------------------------------
-  // قسم تجهيز مواد البناء + قائمة التجهيز (Cart)
+  // قسم تجهيز مواد البناء + قائمة التجهيز (Cart) — أيقونات أيزومترية فنية
   // -------------------------------------------------------------------------
   var MATERIAL_ICONS = {
     cement:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="16" y="12" width="32" height="40" rx="3"/><path class="g" d="M22 24h20M22 34h20M26 42h12"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="14,34 32,26 50,34 32,42"/><path d="M14,34v14l18,8l18,-8V34"/><polygon class="g" points="16,22 32,15 48,22 32,29"/><path class="g" d="M16,22v9l16,7l16,-7V22"/><line x1="32" y1="42" x2="32" y2="56"/></svg>',
     aggregate:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 48L24 20l10 14 8-10 12 24Z"/><path class="g" d="M18 48l10-12 8 6 10-8"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 48L24 22l10 12 8-10 14 24Z"/><path class="g" d="M16 48l9-12 8 6 9-9 8 15"/><circle class="g" cx="26" cy="40" r="1.5"/><circle class="g" cx="38" cy="42" r="1.5"/><circle cx="32" cy="36" r="1.5"/></svg>',
     rebar:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50L50 14M20 52L54 18M10 46L44 12"/><path class="g" d="M24 30l10 10M34 20l10 10"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 50L48 14M18 52L54 16M10 44L42 12"/><path class="g" d="M22 32l8 8M30 24l8 8M38 16l8 8"/></svg>',
     stirrup:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="18" y="18" width="28" height="28" rx="2"/><path class="g" d="M18 18l8-6M46 18l6 6"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="18" y="18" width="28" height="28" rx="3"/><rect class="g" x="23" y="23" width="18" height="18" rx="2"/><path class="g" d="M18 18l8-6M46 18l6 6"/></svg>',
     brick:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="18" width="44" height="14"/><rect x="10" y="34" width="20" height="14"/><rect x="34" y="34" width="20" height="14"/><circle class="g" cx="22" cy="25" r="2"/><circle class="g" cx="32" cy="25" r="2"/><circle class="g" cx="42" cy="25" r="2"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="10,28 32,18 54,28 32,38"/><path d="M10,28v14l22,10l22,-10V28"/><line x1="32" y1="38" x2="32" y2="52"/><ellipse class="g" cx="24" cy="28" rx="3" ry="1.8"/><ellipse class="g" cx="32" cy="25" rx="3" ry="1.8"/><ellipse class="g" cx="40" cy="28" rx="3" ry="1.8"/></svg>',
     block:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="16" width="44" height="32"/><rect class="g" x="17" y="23" width="11" height="18"/><rect class="g" x="36" y="23" width="11" height="18"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="10,26 32,16 54,26 32,36"/><path d="M10,26v16l22,10l22,-10V26"/><line x1="32" y1="36" x2="32" y2="52"/><polygon class="g" points="20,26 27,23 33,26 26,29"/><polygon class="g" points="32,26 39,23 45,26 38,29"/></svg>',
     plaster:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 14h28l4 36H14Z"/><path class="g" d="M22 28h20M22 36h14"/></svg>',
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 14h26l4 36H12Z"/><path class="g" d="M20 26h18M20 34h14"/><path class="g" d="M44 42l12-10-4-4-12 10Z"/></svg>',
     tile:
-      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="12" width="40" height="40"/><path class="g" d="M32 12v40M12 32h40"/></svg>'
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,12 54,23 32,34 10,23"/><path class="g" d="M14,32l18,9l18,-9M14,41l18,9l18,-9"/><line class="g" x1="21" y1="18" x2="43" y2="29"/><line class="g" x1="43" y1="18" x2="21" y2="29"/></svg>'
   };
 
   var materialsState = {
@@ -360,8 +360,10 @@
     var count = materialsState.cart.length;
     var inlineCount = document.getElementById("inline-cart-count");
     var fabCount = document.getElementById("fab-cart-count");
+    var clearBtn = document.getElementById("supply-clear-all");
     if (inlineCount) inlineCount.textContent = String(count);
     if (fabCount) fabCount.textContent = String(count);
+    if (clearBtn) clearBtn.hidden = count === 0;
   }
 
   function renderSupplyDrawerItems() {
@@ -463,6 +465,12 @@
           ? '<span class="mat-stock mat-stock--in">متوفر</span>'
           : '<span class="mat-stock mat-stock--out">غير متوفر</span>';
         var priceLabel = String(m.price || "").trim() ? escapeHtml(m.price) : "اسأل عن السعر";
+        var inCartItem = materialsState.cart.find(function (c) {
+          return c.id === m.id;
+        });
+        var inCartBadge = inCartItem
+          ? '<span class="mat-in-cart">في قائمتك: ' + escapeHtml(inCartItem.quantity) + " " + escapeHtml(m.unit) + "</span>"
+          : "";
 
         return (
           '<li class="mat-card" data-material-id="' +
@@ -471,6 +479,7 @@
           '<div class="mat-media">' +
           media +
           stockBadge +
+          inCartBadge +
           "</div>" +
           '<div class="mat-body">' +
           '<span class="mat-cat-tag">' +
@@ -578,13 +587,17 @@
           }
           saveCart();
           updateCartBadges();
+          renderMaterialsGrid();
           renderSupplyDrawerItems();
 
-          var prevText = addBtn.textContent;
-          addBtn.textContent = "تمت الإضافة ✓";
-          window.setTimeout(function () {
-            addBtn.textContent = prevText;
-          }, 900);
+          var updatedCardBtn = grid.querySelector('[data-add-material="' + id + '"]');
+          if (updatedCardBtn) {
+            var prevText = updatedCardBtn.textContent;
+            updatedCardBtn.textContent = "تمت الإضافة ✓";
+            window.setTimeout(function () {
+              updatedCardBtn.textContent = prevText;
+            }, 900);
+          }
         }
       });
     }
@@ -624,6 +637,18 @@
       });
     }
 
+    var clearAllBtn = document.getElementById("supply-clear-all");
+    if (clearAllBtn && !clearAllBtn.dataset.bound) {
+      clearAllBtn.dataset.bound = "1";
+      clearAllBtn.addEventListener("click", function () {
+        materialsState.cart = [];
+        saveCart();
+        updateCartBadges();
+        renderMaterialsGrid();
+        renderSupplyDrawerItems();
+      });
+    }
+
     var listEl = document.getElementById("supply-items-list");
     if (listEl && !listEl.dataset.bound) {
       listEl.dataset.bound = "1";
@@ -633,6 +658,7 @@
           materialsState.cart.splice(Number(rem.getAttribute("data-cart-remove")), 1);
           saveCart();
           updateCartBadges();
+          renderMaterialsGrid();
           renderSupplyDrawerItems();
           return;
         }
@@ -642,6 +668,7 @@
           if (materialsState.cart[iIdx]) {
             materialsState.cart[iIdx].quantity += 1;
             saveCart();
+            renderMaterialsGrid();
             renderSupplyDrawerItems();
           }
           return;
@@ -652,6 +679,7 @@
           if (materialsState.cart[dIdx]) {
             materialsState.cart[dIdx].quantity = Math.max(1, materialsState.cart[dIdx].quantity - 1);
             saveCart();
+            renderMaterialsGrid();
             renderSupplyDrawerItems();
           }
         }
@@ -663,6 +691,7 @@
         if (materialsState.cart[idx]) {
           materialsState.cart[idx].quantity = Math.max(1, Number(e.target.value) || 1);
           saveCart();
+          renderMaterialsGrid();
           renderSupplyDrawerItems();
         }
       });
@@ -745,6 +774,7 @@
           materialsState.cart = [];
           saveCart();
           updateCartBadges();
+          renderMaterialsGrid();
           renderSupplyDrawerItems();
           supplyForm.reset();
 
@@ -1111,9 +1141,60 @@
       .catch(function () {});
   }
 
+  function initScrollAndLightbox() {
+    var bar = document.getElementById("scroll-bar");
+    if (bar) {
+      window.addEventListener(
+        "scroll",
+        function () {
+          var doc = document.documentElement;
+          var max = doc.scrollHeight - window.innerHeight;
+          var pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+          bar.style.width = pct.toFixed(1) + "%";
+        },
+        { passive: true }
+      );
+    }
+
+    var lightbox = document.getElementById("project-lightbox");
+    var lbImg = document.getElementById("lightbox-img");
+    var lbTitle = document.getElementById("lightbox-title");
+    var lbArea = document.getElementById("lightbox-area");
+    var lbClose = document.getElementById("lightbox-close");
+    var projGrid = document.getElementById("projects-grid");
+
+    if (lightbox && projGrid) {
+      projGrid.addEventListener("click", function (e) {
+        var img = e.target.closest(".shot img");
+        if (!img) return;
+        var card = img.closest("li");
+        if (lbImg) {
+          lbImg.src = img.src;
+          lbImg.alt = img.alt;
+        }
+        if (lbTitle) lbTitle.textContent = card?.querySelector("h3")?.textContent || "";
+        if (lbArea) lbArea.textContent = card?.querySelector(".area")?.textContent || "";
+        lightbox.hidden = false;
+      });
+
+      function closeLightbox() {
+        lightbox.hidden = true;
+      }
+
+      if (lbClose) lbClose.addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", function (e) {
+        if (e.target === lightbox) closeLightbox();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeLightbox();
+      });
+    }
+  }
+
   initHouseStage();
   initNavigation();
   initReveal();
   initServicePreselect();
   initContactForm();
+  initScrollAndLightbox();
 })();

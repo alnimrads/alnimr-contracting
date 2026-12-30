@@ -581,11 +581,16 @@ const server = http.createServer(async (req, res) => {
         const orderId = Number(orderMatch[1]);
         if (method === "PATCH") {
           const body = await readJsonBody(req);
-          const status = String(body.status || "");
-          if (!["new", "contacted", "completed"].includes(status)) {
-            return sendJson(req, res, 400, { error: "حالة الطلب غير صالحة." });
+          let nextStatus;
+          if (body.status !== undefined) {
+            const st = String(body.status || "");
+            if (!["new", "contacted", "completed"].includes(st)) {
+              return sendJson(req, res, 400, { error: "حالة الطلب غير صالحة." });
+            }
+            nextStatus = st;
           }
-          const updated = db.updateOrderStatus(orderId, status);
+          const nextNote = body.adminNote !== undefined ? String(body.adminNote || "") : undefined;
+          const updated = db.updateOrderStatus(orderId, nextStatus, nextNote);
           if (!updated) return sendJson(req, res, 404, { error: "الطلب غير موجود." });
           return sendJson(req, res, 200, { ok: true, order: updated, stats: db.getStats() });
         }

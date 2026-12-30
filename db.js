@@ -98,6 +98,9 @@ if (!orderCols.includes("order_type")) {
 if (!orderCols.includes("items_json")) {
   db.exec("ALTER TABLE orders ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]';");
 }
+if (!orderCols.includes("admin_note")) {
+  db.exec("ALTER TABLE orders ADD COLUMN admin_note TEXT NOT NULL DEFAULT '';");
+}
 
 function seedInitialData() {
   const serviceCount = db.prepare("SELECT COUNT(*) AS count FROM services").get().count;
@@ -521,6 +524,7 @@ function mapOrderRow(row) {
     status: row.status,
     order_type: row.order_type || "service",
     items,
+    admin_note: row.admin_note || "",
     created_at: row.created_at
   };
 }
@@ -528,18 +532,27 @@ function mapOrderRow(row) {
 function getOrders() {
   return db
     .prepare(
-      "SELECT id, name, phone, area, service, message, status, order_type, items_json, created_at FROM orders ORDER BY id DESC"
+      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders ORDER BY id DESC"
     )
     .all()
     .map(mapOrderRow);
 }
 
-function updateOrderStatus(id, status) {
-  const res = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, id);
-  if (res.changes === 0) return null;
+function updateOrderStatus(id, status, adminNote) {
+  const existing = db
+    .prepare(
+      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
+    )
+    .get(id);
+  if (!existing) return null;
+
+  const nextStatus = status !== undefined ? status : existing.status;
+  const nextNote = adminNote !== undefined ? String(adminNote || "").trim().slice(0, 600) : existing.admin_note || "";
+
+  db.prepare("UPDATE orders SET status = ?, admin_note = ? WHERE id = ?").run(nextStatus, nextNote, id);
   const row = db
     .prepare(
-      "SELECT id, name, phone, area, service, message, status, order_type, items_json, created_at FROM orders WHERE id = ?"
+      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
     )
     .get(id);
   return mapOrderRow(row);

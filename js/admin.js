@@ -269,6 +269,16 @@
           "<div><strong>التاريخ:</strong> " +
           escapeHtml(formatDateBaghdad(o.created_at)) +
           "</div>" +
+          '<div class="order-note-row">' +
+          '<input type="text" class="order-note-input" data-note-id="' +
+          o.id +
+          '" value="' +
+          escapeHtml(o.admin_note || "") +
+          '" placeholder="ملاحظة إدارية داخلية (مثلاً: تم الاتفاق على المعاينة)...">' +
+          '<button type="button" class="btn btn-outline btn-sm order-save-note-btn" data-order-id="' +
+          o.id +
+          '">حفظ الملاحظة</button>' +
+          "</div>" +
           "</div>" +
           '<div class="order-actions">' +
           '<select class="order-status-select" data-order-id="' +
@@ -287,6 +297,9 @@
           '<a class="btn btn-wa btn-sm" href="' +
           escapeHtml(waHref) +
           '" target="_blank" rel="noopener noreferrer">واتساب الزبون</a>' +
+          '<button type="button" class="btn btn-outline btn-sm order-print-btn" data-order-id="' +
+          o.id +
+          '">طباعة كشف الطلب</button>' +
           '<button type="button" class="btn btn-danger btn-sm order-delete-btn" data-order-id="' +
           o.id +
           '">حذف</button>' +
@@ -541,11 +554,52 @@
     }
   });
 
-  // تسجيل الخروج
+  // تسجيل الخروج والتحديث الحي
+  var refreshTimer = null;
+  function startAutoRefresh() {
+    if (refreshTimer) window.clearInterval(refreshTimer);
+    refreshTimer = window.setInterval(function () {
+      if (adminShell.hidden) return;
+      apiJson("/api/admin/bootstrap")
+        .then(function (data) {
+          state.stats = data.stats;
+          state.orders = data.orders;
+          renderStats();
+          renderOrders();
+        })
+        .catch(function () {});
+    }, 30000);
+  }
+
+  var togglePwdBtn = document.getElementById("toggle-pwd-btn");
+  var loginPwdInput = document.getElementById("login-password");
+  if (togglePwdBtn && loginPwdInput) {
+    togglePwdBtn.addEventListener("click", function () {
+      var show = loginPwdInput.type === "password";
+      loginPwdInput.type = show ? "text" : "password";
+      togglePwdBtn.textContent = show ? "إخفاء" : "إظهار";
+    });
+  }
+
+  var refreshBtn = document.getElementById("refresh-admin-btn");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", async function () {
+      try {
+        await loadDashboard();
+        showToast("تم تحديث البيانات بنجاح.");
+      } catch {
+        // تم التعامل مع انتهاء الجلسة تلقائياً
+      }
+    });
+  }
+
   document.getElementById("logout-btn").addEventListener("click", async function () {
+    if (refreshTimer) window.clearInterval(refreshTimer);
     await apiJson("/api/auth/logout", { method: "POST" }).catch(function () {});
     showScreen("login");
   });
+
+  startAutoRefresh();
 
   // التنقل بين التبويبات
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
@@ -770,6 +824,88 @@
   });
 
   document.getElementById("orders-container").addEventListener("click", async function (e) {
+    var noteBtn = e.target.closest(".order-save-note-btn");
+    if (noteBtn) {
+      var nId = noteBtn.getAttribute("data-order-id");
+      var noteInput = document.querySelector('.order-note-input[data-note-id="' + nId + '"]');
+      var noteVal = noteInput ? noteInput.value.trim() : "";
+      try {
+        var nRes = await apiJson("/api/admin/orders/" + nId, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminNote: noteVal })
+        });
+        state.orders = state.orders.map(function (o) {
+          return o.id === Number(nId) ? nRes.order : o;
+        });
+        showToast("تم حفظ الملاحظة الإدارية.");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
+    var printBtn = e.target.closest(".order-print-btn");
+    if (printBtn) {
+      var pId = Number(printBtn.getAttribute("data-order-id"));
+      var order = (state.orders || []).find(function (o) {
+        return o.id === pId;
+      });
+      var voucher = document.getElementById("print-voucher");
+      if (order && voucher) {
+        var rowsHtml =
+          order.order_type === "materials" && Array.isArray(order.items) && order.items.length
+            ? order.items
+                .map(function (it, idx) {
+                  return (
+                    "<tr><td>" +
+                    (idx + 1) +
+                    "</td><td>" +
+                    escapeHtml(it.name) +
+                    "</td><td>" +
+                    escapeHtml(it.quantity) +
+                    " " +
+                    escapeHtml(it.unit) +
+                    "</td><td>" +
+                    (it.price ? escapeHtml(it.price) : "حسب الاتفاق") +
+                    "</td></tr>"
+                  );
+                })
+                .join("")
+            : "<tr><td>1</td><td>" +
+              escapeHtml(order.service) +
+              "</td><td>—</td><td>حسب الاتفاق</td></tr>";
+
+        voucher.innerHTML =
+          '<div class="voucher-head">' +
+          '<div class="voucher-brand">' +
+          '<img src="/assets/logo.jpg" alt="شعار الشركة">' +
+          "<div><h2>شركة النمر البصري للمقاولات والعقار (THE TIGER)</h2><p>كشف طلب رسمي · البصرة</p></div>" +
+          "</div>" +
+          "<div><strong>رقم الطلب: #" +
+          order.id +
+          "</strong><br><span>" +
+          escapeHtml(formatDateBaghdad(order.created_at)) +
+          "</span></div>" +
+          "</div>" +
+          "<p><strong>اسم الزبون:</strong> " +
+          escapeHtml(order.name) +
+          " &nbsp;|&nbsp; <strong>رقم الهاتف:</strong> <span dir='ltr'>" +
+          escapeHtml(order.phone) +
+          "</span> &nbsp;|&nbsp; <strong>المنطقة:</strong> " +
+          escapeHtml(order.area) +
+          "</p>" +
+          '<table class="voucher-table"><thead><tr><th>#</th><th>البيان / المادة</th><th>الكمية / الوحدة</th><th>السعر</th></tr></thead><tbody>' +
+          rowsHtml +
+          "</tbody></table>" +
+          (order.message ? "<p><strong>ملاحظة الزبون:</strong> " + escapeHtml(order.message) + "</p>" : "") +
+          (order.admin_note ? "<p><strong>ملاحظة الإدارة:</strong> " + escapeHtml(order.admin_note) + "</p>" : "") +
+          '<div class="voucher-sign"><span>توقيع المستلم</span><span>ختم الشركة</span></div>';
+        window.print();
+      }
+      return;
+    }
+
     var btn = e.target.closest(".order-delete-btn");
     if (!btn) return;
     var id = btn.getAttribute("data-order-id");

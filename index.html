@@ -34,7 +34,7 @@
 
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
   <link rel="apple-touch-icon" href="assets/logo.jpg">
-  <link rel="stylesheet" href="css/styles.css?v=20261230">
+  <link rel="stylesheet" href="css/styles.css?v=20261230c">
 </head>
 <body>
   <!-- أيقونات SVG مشتركة -->
@@ -128,6 +128,7 @@
         <span class="bars" aria-hidden="true"></span>
       </button>
     </div>
+    <span class="scroll-bar" id="scroll-bar" aria-hidden="true"></span>
   </header>
 
   <main id="main">
@@ -204,9 +205,15 @@
 
             <!-- كتلة البيت ثلاثي الأبعاد -->
             <g id="house-mass" clip-path="url(#build-clip)">
+              <!-- سياج الحوش وخط المدخل المعماري -->
+              <polyline class="fence" points="102,272 340,390 578,272"/>
+              <line class="fence" x1="102" y1="272" x2="102" y2="258"/>
+              <line class="fence" x1="578" y1="272" x2="578" y2="258"/>
+              <polygon class="ft" points="354,348 424,313 438,320 368,355"/>
+
               <!-- قاعدة/عتبة البيت -->
-              <polygon class="fs" points="184,276 340,354 340,362 184,284"/>
-              <polygon class="ff" points="340,354 496,276 496,284 340,362"/>
+              <polygon class="fs" points="184,276 340,354 340,364 184,286"/>
+              <polygon class="ff" points="340,354 496,276 496,286 340,364"/>
 
               <!-- الكتلة الرئيسية (طابقين) -->
               <polygon class="fs" points="184,154 340,232 340,354 184,276"/>
@@ -218,9 +225,10 @@
               <polygon class="ff" points="358,186 458,136 458,194 358,244"/>
               <polygon class="ft" points="322,68 458,136 358,186 222,118"/>
 
-              <!-- سياج السطح -->
-              <polyline class="ln" points="184,154 184,142 340,220 496,142 496,154"/>
-              <line class="ln" x1="340" y1="220" x2="340" y2="232"/>
+              <!-- سياج السطح وبروز الشرفة -->
+              <polyline class="ln" points="184,154 184,140 340,218 496,140 496,154"/>
+              <line class="ln" x1="340" y1="218" x2="340" y2="232"/>
+              <polyline class="string" points="222,176 358,244 458,194"/>
 
               <!-- خط فاصل بين الطابق الأرضي والأول -->
               <polyline class="ln t" points="184,216 340,294 496,216"/>
@@ -228,6 +236,7 @@
               <!-- مدخل وبوابة البيت -->
               <polygon class="fr0" points="366,274 410,252 410,318 366,340"/>
               <polygon class="dr" points="374,282 402,268 402,322 374,336"/>
+              <line class="fr" x1="396" y1="298" x2="396" y2="308"/>
 
               <!-- نوافذ الطابق الأرضي -->
               <polygon class="gl" points="216,232 254,251 254,286 216,267"/>
@@ -239,10 +248,13 @@
               <polygon class="gl" points="278,205 318,225 318,257 278,237"/>
               <polygon class="gl" points="376,200 436,170 436,204 376,234"/>
 
-              <!-- خطوط تفاصيل هندسية -->
+              <!-- شرائح تظليل معمارية ذهبية وتقسيمات النوافذ -->
+              <line class="fr" x1="366" y1="184" x2="366" y2="236"/>
+              <line class="fr" x1="371" y1="181" x2="371" y2="233"/>
               <line class="ln j" x1="235" y1="241" x2="235" y2="276"/>
               <line class="ln j" x1="293" y1="270" x2="293" y2="305"/>
               <line class="ln j" x1="406" y1="185" x2="406" y2="219"/>
+              <line class="ln j" x1="453" y1="230" x2="453" y2="266"/>
             </g>
 
             <!-- سطح القطع المعماري أثناء مرحلة البناء -->
@@ -350,6 +362,7 @@
               <svg class="light" viewBox="0 0 260 165" aria-hidden="true">
                 <g class="wo"><path d="M20 20H240V145H20Z"/></g>
                 <g class="wi"><path d="M105 20V145M105 86H240M20 98H105"/></g>
+                <path class="thin" d="M112 24v28M117 24v28M122 24v28M127 24v28"/>
                 <rect class="win" x="45" y="18" width="38" height="4"/>
                 <rect class="win" x="155" y="18" width="50" height="4"/>
                 <path class="door" d="M105 110 A16 16 0 0 0 121 126"/>
@@ -834,6 +847,10 @@
     </div>
 
     <div class="supply-drawer__body">
+      <div class="supply-items-head">
+        <span>المواد المختارة</span>
+        <button type="button" id="supply-clear-all" class="supply-clear-btn" hidden>تفريغ القائمة</button>
+      </div>
       <div id="supply-items-list" class="supply-items"></div>
 
       <form id="supply-form" class="supply-form" novalidate>
@@ -864,7 +881,19 @@
     </div>
   </aside>
 
-  <script src="js/config.js?v=20261230"></script>
-  <script src="js/main.js?v=20261230"></script>
+  <!-- نافذة تكبير صورة المشروع -->
+  <div id="project-lightbox" class="project-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" hidden>
+    <div class="project-lightbox__card">
+      <button type="button" id="lightbox-close" class="supply-close" aria-label="إغلاق الصورة">×</button>
+      <img id="lightbox-img" src="" alt="">
+      <div class="project-lightbox__meta">
+        <h3 id="lightbox-title"></h3>
+        <p id="lightbox-area"></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js?v=20261230c"></script>
+  <script src="js/main.js?v=20261230c"></script>
 </body>
 </html>
