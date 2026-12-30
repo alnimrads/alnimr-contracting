@@ -470,6 +470,19 @@
     return trimmed + (unit && trimmed.indexOf(unit) === -1 ? " / " + unit : "");
   }
 
+  function openWhatsAppDirectly(waUrl) {
+    if (!waUrl) return;
+    var win = null;
+    try {
+      win = window.open(waUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      win = null;
+    }
+    if (!win) {
+      window.location.href = waUrl;
+    }
+  }
+
   function syncOverlayBodyClass() {
     var drawerOpen = !document.getElementById("supply-drawer")?.hidden;
     var matLbOpen = !document.getElementById("mat-gallery-lightbox")?.hidden;
@@ -1314,29 +1327,44 @@
             return;
           }
 
+          var pricedTotal = 0;
+          var pricedCount = 0;
+          orderedItems.forEach(function (it) {
+            var amt = parseIqdAmount(it.price);
+            if (amt !== null) {
+              pricedTotal += amt * (Number(it.quantity) || 0);
+              pricedCount += 1;
+            }
+          });
+
           var lines = [
             "السلام عليكم شركة النمر البصري للمقاولات والعقار (THE TIGER)،",
-            "طلب تجهيز مواد بناء:",
-            "الاسم: " + name,
-            "الهاتف: " + phone,
-            "المنطقة: " + area
+            "طلب تجهيز مواد بناء" + (payload && payload.id ? " (رقم #" + payload.id + ")" : "") + ":",
+            "• الاسم: " + name,
+            "• رقم الهاتف: " + phone,
+            "• المنطقة: " + area
           ];
-          if (detailedAddress) lines.push("العنوان التفصيلي: " + detailedAddress);
-          lines.push("قائمة المواد:");
+          if (detailedAddress) lines.push("• العنوان التفصيلي: " + detailedAddress);
+          lines.push("");
+          lines.push("قائمة المواد المطلوبة:");
           orderedItems.forEach(function (it, idx) {
             lines.push(
               idx +
                 1 +
                 ". " +
                 it.name +
-                (it.variant ? " (" + it.variant + ")" : "") +
-                " — " +
+                (it.variant ? " — القياس/النوع: " + it.variant : "") +
+                " — الكمية: " +
                 it.quantity +
                 " " +
-                it.unit
+                it.unit +
+                (it.price ? " (" + formatPriceIqd(it.price, it.unit) + ")" : "")
             );
           });
-          if (note) lines.push("ملاحظة: " + note);
+          if (pricedCount > 0) {
+            lines.push("المجموع التقديري للمواد المسعّرة: " + Math.round(pricedTotal).toLocaleString("en-US") + " د.ع");
+          }
+          if (note) lines.push("• ملاحظة: " + note);
 
           var msgText = lines.join("\n");
           var waHref =
@@ -1353,13 +1381,21 @@
 
           if (doneEl) {
             doneEl.innerHTML =
-              "<div>تم حفظ طلب تجهيز المواد بنجاح!</div>" +
+              "<div>" +
+              (waHref
+                ? "تم حفظ طلب تجهيز المواد وتحويلك إلى واتساب لإرسال القائمة!"
+                : "تم حفظ طلب تجهيز المواد بنجاح!") +
+              "</div>" +
               (waHref
                 ? '<a class="btn btn-navy btn-small" href="' +
                   escapeHtml(waHref) +
                   '" target="_blank" rel="noopener noreferrer">إرسال القائمة عبر واتساب</a>'
                 : "");
             doneEl.hidden = false;
+          }
+
+          if (waHref) {
+            openWhatsAppDirectly(waHref);
           }
         } catch {
           if (errEl) errEl.textContent = "تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.";
@@ -1705,24 +1741,33 @@
         }
 
         form.reset();
+        var waDirectUrl = "";
+        if (typeof window.hasValidWhatsApp === "function" && window.hasValidWhatsApp()) {
+          var lines = [
+            "السلام عليكم شركة النمر البصري للمقاولات والعقار (THE TIGER)،",
+            "طلب خدمة جديد" + (payload && payload.id ? " (رقم #" + payload.id + ")" : "") + ":",
+            "• الاسم: " + name,
+            "• رقم الهاتف: " + phone,
+            "• المنطقة: " + area,
+            "• الخدمة المطلوبة: " + service
+          ];
+          if (message) lines.push("• التفاصيل / الرسالة: " + message);
+          waDirectUrl = window.buildWhatsAppUrl(lines.join("\n"));
+        }
         if (doneEl) {
-          var html = "تم استلام طلبك وحفظه بنجاح! سيتواصل معك فريق شركة النمر البصري قريباً.";
-          if (typeof window.hasValidWhatsApp === "function" && window.hasValidWhatsApp()) {
-            var lines = [
-              "السلام عليكم شركة النمر البصري للمقاولات والعقار (THE TIGER)،",
-              "الاسم: " + name,
-              "رقم الهاتف: " + phone,
-              "المنطقة: " + area,
-              "الخدمة المطلوبة: " + service
-            ];
-            if (message) lines.push("ملاحظات: " + message);
-            var waUrl = window.buildWhatsAppUrl(lines.join("\n"));
+          var html = waDirectUrl
+            ? "تم استلام طلبك وتحويلك إلى واتساب لإرسال التفاصيل!"
+            : "تم استلام طلبك وحفظه بنجاح! سيتواصل معك فريق شركة النمر البصري قريباً.";
+          if (waDirectUrl) {
             html +=
               ' <a href="' +
-              escapeHtml(waUrl) +
-              '" target="_blank" rel="noopener noreferrer">متابعة المحادثة عبر واتساب</a>';
+              escapeHtml(waDirectUrl) +
+              '" target="_blank" rel="noopener noreferrer">فتح المحادثة عبر واتساب</a>';
           }
           doneEl.innerHTML = html;
+        }
+        if (waDirectUrl) {
+          openWhatsAppDirectly(waDirectUrl);
         }
       } catch {
         if (doneEl) {
