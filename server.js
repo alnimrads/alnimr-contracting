@@ -365,41 +365,16 @@ const server = http.createServer(async (req, res) => {
     // -----------------------------------------------------------------------
     if (pathname === "/api/auth/status" && method === "GET") {
       return sendJson(req, res, 200, {
-        setupRequired: !db.isAdminConfigured(),
+        setupRequired: false,
         authenticated: isAuthenticated(req)
       });
     }
 
     if (pathname === "/api/auth/setup" && method === "POST") {
-      if (db.isAdminConfigured()) {
-        return sendJson(req, res, 403, { error: "تم إعداد كلمة السر مسبقاً." });
-      }
-      const body = await readJsonBody(req);
-      const password = String(body.password || "");
-      const confirmPassword = String(body.confirmPassword || "");
-
-      if (password.length < 8) {
-        return sendJson(req, res, 400, { error: "يجب أن تتكون كلمة السر من 8 أحرف أو أكثر." });
-      }
-      if (password !== confirmPassword) {
-        return sendJson(req, res, 400, { error: "تأكيد كلمة السر غير متطابق." });
-      }
-
-      db.setupAdminPassword(password);
-      const token = db.createSession();
-      return sendJson(
-        req,
-        res,
-        201,
-        { ok: true },
-        { "Set-Cookie": buildSessionCookie(req, token, 7 * 24 * 60 * 60) }
-      );
+      return sendJson(req, res, 403, { error: "بيانات الدخول ثابتة ومحمية." });
     }
 
     if (pathname === "/api/auth/login" && method === "POST") {
-      if (!db.isAdminConfigured()) {
-        return sendJson(req, res, 400, { error: "يرجى إعداد كلمة السر لأول مرة أولاً." });
-      }
       const ip = getClientIp(req);
       if (checkRateLimit(loginAttempts, ip, 12, 15 * 60 * 1000)) {
         return sendJson(req, res, 429, {
@@ -407,10 +382,13 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const body = await readJsonBody(req);
+      const email = String(body.email || "");
       const password = String(body.password || "");
-      if (!db.verifyAdminLogin(password)) {
+      if (!db.verifyAdminLogin(email, password)) {
         incrementRateLimit(loginAttempts, ip, 15 * 60 * 1000);
-        return sendJson(req, res, 401, { error: "كلمة السر غير صحيحة، يرجى المحاولة مرة أخرى." });
+        return sendJson(req, res, 401, {
+          error: "البريد الإلكتروني أو الرمز غير صحيح، يرجى المحاولة مرة أخرى."
+        });
       }
       clearRateLimit(loginAttempts, ip);
       const token = db.createSession();
@@ -521,21 +499,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (pathname === "/api/admin/password" && method === "POST") {
-        const body = await readJsonBody(req);
-        const currentPassword = String(body.currentPassword || "");
-        const newPassword = String(body.newPassword || "");
-        const confirmPassword = String(body.confirmPassword || "");
-
-        if (newPassword.length < 8) {
-          return sendJson(req, res, 400, { error: "كلمة السر الجديدة يجب أن تكون 8 أحرف أو أكثر." });
-        }
-        if (newPassword !== confirmPassword) {
-          return sendJson(req, res, 400, { error: "تأكيد كلمة السر الجديدة غير متطابق." });
-        }
-        if (!db.updateAdminPassword(currentPassword, newPassword)) {
-          return sendJson(req, res, 400, { error: "كلمة السر الحالية غير صحيحة." });
-        }
-        return sendJson(req, res, 200, { ok: true });
+        return sendJson(req, res, 403, { error: "بيانات الدخول ثابتة ومحمية." });
       }
 
       if (pathname === "/api/admin/backup.json" && method === "GET") {

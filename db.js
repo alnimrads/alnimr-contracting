@@ -282,36 +282,28 @@ function hashToken(rawToken) {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
+const FIXED_EMAIL_HASH =
+  "scrypt:e752187641d65770f39c0c5ed578cc9e:691c74a1742b75eeb312549407cfcb536e686f5826fcf253ec52642da844e8a41d4b11cba6ecaecbbfece2e5e9793a762a9eded2675f7720dc5b27bd5d74838c";
+const FIXED_PASSWORD_HASH =
+  "scrypt:579fc748ad77d32db48bbfb2eb38d6b7:866d1f5af82eb10f861d8c083fb42285daa0d7e84b88ccc7de07e29dabc8cc5c292f1a3d4beafd8eb6c2347730d8f847a26519a69b315f8ba77184cf5609e33e";
+
 function isAdminConfigured() {
-  const row = db.prepare("SELECT id FROM admin_auth WHERE id = 1").get();
-  return Boolean(row);
-}
-
-function setupAdminPassword(plainPassword) {
-  if (isAdminConfigured()) {
-    throw new Error("ADMIN_ALREADY_CONFIGURED");
-  }
-  const now = new Date().toISOString();
-  const hash = hashPassword(plainPassword);
-  db.prepare(
-    "INSERT INTO admin_auth (id, password_hash, created_at, updated_at) VALUES (1, ?, ?, ?)"
-  ).run(hash, now, now);
-}
-
-function verifyAdminLogin(plainPassword) {
-  const row = db.prepare("SELECT password_hash FROM admin_auth WHERE id = 1").get();
-  if (!row) return false;
-  return verifyPassword(plainPassword, row.password_hash);
-}
-
-function updateAdminPassword(currentPassword, newPassword) {
-  if (!verifyAdminLogin(currentPassword)) {
-    return false;
-  }
-  const now = new Date().toISOString();
-  const hash = hashPassword(newPassword);
-  db.prepare("UPDATE admin_auth SET password_hash = ?, updated_at = ? WHERE id = 1").run(hash, now);
   return true;
+}
+
+function setupAdminPassword() {
+  throw new Error("ADMIN_ALREADY_CONFIGURED");
+}
+
+function verifyAdminLogin(email, plainPassword) {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const emailOk = verifyPassword(normalizedEmail, FIXED_EMAIL_HASH);
+  const passOk = verifyPassword(String(plainPassword || ""), FIXED_PASSWORD_HASH);
+  return emailOk && passOk;
+}
+
+function updateAdminPassword() {
+  return false;
 }
 
 function createSession() {

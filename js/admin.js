@@ -13,7 +13,6 @@
   };
 
   var authLoading = document.getElementById("auth-loading");
-  var setupScreen = document.getElementById("setup-screen");
   var loginScreen = document.getElementById("login-screen");
   var adminShell = document.getElementById("admin-shell");
   var toastEl = document.getElementById("toast");
@@ -40,7 +39,6 @@
 
   function showScreen(screenName) {
     authLoading.hidden = screenName !== "loading";
-    setupScreen.hidden = screenName !== "setup";
     loginScreen.hidden = screenName !== "login";
     adminShell.hidden = screenName !== "admin";
   }
@@ -512,9 +510,7 @@
   async function initAuth() {
     try {
       var status = await apiJson("/api/auth/status");
-      if (status.setupRequired) {
-        showScreen("setup");
-      } else if (!status.authenticated) {
+      if (!status.authenticated) {
         showScreen("login");
       } else {
         await loadDashboard();
@@ -524,38 +520,18 @@
     }
   }
 
-  // إعداد كلمة السر لأول مرة
-  document.getElementById("setup-form").addEventListener("submit", async function (e) {
-    e.preventDefault();
-    var errEl = document.getElementById("setup-error");
-    errEl.hidden = true;
-    var password = document.getElementById("setup-password").value;
-    var confirmPassword = document.getElementById("setup-confirm").value;
-    try {
-      await apiJson("/api/auth/setup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: password, confirmPassword: confirmPassword })
-      });
-      e.target.reset();
-      await loadDashboard();
-    } catch (err) {
-      errEl.textContent = err.message;
-      errEl.hidden = false;
-    }
-  });
-
-  // تسجيل الدخول
+  // تسجيل الدخول بالبريد الإلكتروني والرمز السري
   document.getElementById("login-form").addEventListener("submit", async function (e) {
     e.preventDefault();
     var errEl = document.getElementById("login-error");
     errEl.hidden = true;
+    var email = (document.getElementById("login-email").value || "").trim();
     var password = document.getElementById("login-password").value;
     try {
       await apiJson("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: password })
+        body: JSON.stringify({ email: email, password: password })
       });
       e.target.reset();
       await loadDashboard();
@@ -1038,26 +1014,6 @@
       state.settings = res.settings;
       renderReadinessBanner();
       showToast("تم حفظ إعدادات الموقع وانعكست مباشرة بالموقع.");
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
-  // تغيير كلمة السر
-  document.getElementById("password-form").addEventListener("submit", async function (e) {
-    e.preventDefault();
-    try {
-      await apiJson("/api/admin/password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          currentPassword: document.getElementById("pwd-current").value,
-          newPassword: document.getElementById("pwd-new").value,
-          confirmPassword: document.getElementById("pwd-confirm").value
-        })
-      });
-      e.target.reset();
-      showToast("تم تحديث كلمة السر بنجاح.");
     } catch (err) {
       showToast(err.message, true);
     }
