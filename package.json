@@ -4,7 +4,8 @@
   "private": true,
   "description": "موقع ولوحة تحكم شركة النمر البصري للمقاولات والعقار (THE TIGER)",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node -e \"const fs=require('fs');fs.mkdirSync('public',{recursive:true});for(const d of ['css','js','assets'])fs.cpSync(d,'public/'+d,{recursive:true});\""
   },
   "engines": {
     "node": ">=22.5.0"
