@@ -76,7 +76,17 @@
         "\nقائمة المواد:\n" +
         items
           .map(function (it, idx) {
-            return idx + 1 + ". " + it.name + " (" + it.quantity + " " + it.unit + ")";
+            return (
+              idx +
+              1 +
+              ". " +
+              it.name +
+              (it.variant ? " (" + it.variant + ")" : "") +
+              " — " +
+              it.quantity +
+              " " +
+              it.unit
+            );
           })
           .join("\n");
     }
@@ -180,7 +190,13 @@
 
   function renderOrders() {
     var container = document.getElementById("orders-container");
-    var query = (document.getElementById("order-search").value || "").trim().toLowerCase();
+    var normSearch =
+      typeof window.normalizeArabicSearch === "function"
+        ? window.normalizeArabicSearch
+        : function (s) {
+            return String(s || "").toLowerCase().trim();
+          };
+    var query = normSearch(document.getElementById("order-search").value || "");
     var typeFilter = (document.getElementById("order-type-filter")?.value || "all");
     var statusFilter = document.getElementById("order-status-filter").value;
     var serviceFilter = document.getElementById("order-service-filter").value;
@@ -192,9 +208,15 @@
       if (serviceFilter !== "all" && o.service !== serviceFilter) return false;
       if (query) {
         var itemsText = Array.isArray(o.items)
-          ? o.items.map(function (it) { return it.name; }).join(" ")
+          ? o.items
+              .map(function (it) {
+                return it.name + " " + (it.variant || "");
+              })
+              .join(" ")
           : "";
-        var hay = (o.name + " " + o.phone + " " + o.area + " " + o.service + " " + o.message + " " + itemsText).toLowerCase();
+        var hay = normSearch(
+          o.name + " " + o.phone + " " + o.area + " " + (o.detailed_address || "") + " " + o.service + " " + o.message + " " + itemsText
+        );
         if (hay.indexOf(query) === -1) return false;
       }
       return true;
@@ -218,9 +240,11 @@
               o.items
                 .map(function (it) {
                   var priceNote = it.price ? " — " + escapeHtml(it.price) : "";
+                  var varNote = it.variant ? " (" + escapeHtml(it.variant) + ")" : "";
                   return (
                     "<li>" +
                     escapeHtml(it.name) +
+                    varNote +
                     ": <strong>" +
                     escapeHtml(it.quantity) +
                     " " +
@@ -233,6 +257,10 @@
                 .join("") +
               "</ul></div>"
             : "";
+
+        var detailAddrHtml = o.detailed_address
+          ? "<div><strong>العنوان التفصيلي:</strong> " + escapeHtml(o.detailed_address) + "</div>"
+          : "";
 
         var typeBadge = isMaterials
           ? '<span class="order-type-badge order-type-badge--materials">طلب تجهيز مواد</span>'
@@ -264,6 +292,7 @@
           "<div><strong>الخدمة:</strong> " +
           escapeHtml(o.service) +
           "</div>" +
+          detailAddrHtml +
           itemsHtml +
           msgHtml +
           "<div><strong>التاريخ:</strong> " +
@@ -355,7 +384,11 @@
     document.getElementById("promo-enabled").checked = promo.enabled !== false;
     document.getElementById("promo-title").value = promo.title || "عروض رأس السنة";
     document.getElementById("promo-discount").value = promo.discount || "50%";
-    document.getElementById("promo-end-date").value = promo.endDate || "5/1";
+    document.getElementById("promo-end-date").value = promo.endDate || "5/1/2027";
+    var pb = document.getElementById("promo-price-before");
+    var pa = document.getElementById("promo-price-after");
+    if (pb) pb.value = promo.priceBefore || "";
+    if (pa) pa.value = promo.priceAfter || "";
 
     var svcList = document.getElementById("admin-services-list");
     svcList.innerHTML = (state.services || [])
@@ -429,10 +462,16 @@
   function renderMaterials() {
     var list = document.getElementById("admin-materials-list");
     if (!list) return;
-    var q = (document.getElementById("admin-mat-search")?.value || "").trim().toLowerCase();
+    var normSearch =
+      typeof window.normalizeArabicSearch === "function"
+        ? window.normalizeArabicSearch
+        : function (s) {
+            return String(s || "").toLowerCase().trim();
+          };
+    var q = normSearch(document.getElementById("admin-mat-search")?.value || "");
     var filtered = (state.materials || []).filter(function (m) {
       if (!q) return true;
-      return (m.name + " " + m.category + " " + m.unit).toLowerCase().indexOf(q) !== -1;
+      return normSearch(m.name + " " + m.category + " " + m.unit).indexOf(q) !== -1;
     });
     if (!filtered.length) {
       list.innerHTML = '<div class="empty-state">لا توجد مواد مطابقة.</div>';
@@ -440,8 +479,10 @@
     }
     list.innerHTML = filtered
       .map(function (m) {
-        var imgHtml = m.image_url
-          ? '<img src="' + escapeHtml(m.image_url) + '" alt="' + escapeHtml(m.name) + '">'
+        var imgs = Array.isArray(m.images) && m.images.length ? m.images : m.image_url ? [m.image_url] : [];
+        var vars = Array.isArray(m.variants) ? m.variants : [];
+        var imgHtml = imgs[0]
+          ? '<img src="' + escapeHtml(imgs[0]) + '" alt="' + escapeHtml(m.name) + '">'
           : "";
         var priceText = String(m.price || "").trim() ? escapeHtml(m.price) : "اسأل عن السعر";
         var inStock = m.in_stock !== 0;
@@ -459,6 +500,10 @@
           escapeHtml(m.unit) +
           " · السعر: " +
           priceText +
+          " · صور: " +
+          imgs.length +
+          " · قياسات: " +
+          vars.length +
           "</p>" +
           "</div>" +
           '<div class="mat-pills">' +
@@ -622,18 +667,156 @@
     el.addEventListener("change", renderOrders);
   });
 
-  // إدارة مواد البناء (إضافة، تعديل، رفع صورة، إخفاء/إظهار، حذف)
-  function setMaterialPreview(url) {
-    var wrap = document.getElementById("mat-preview-wrap");
-    var img = document.getElementById("mat-preview-img");
-    document.getElementById("mat-image-url").value = url || "";
-    if (url) {
-      img.src = url;
-      wrap.hidden = false;
-    } else {
-      img.src = "";
-      wrap.hidden = true;
+  // ضغط الصور تلقائياً قبل الرفع لتسريع التحميل
+  async function compressImageBeforeUpload(file) {
+    if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) return file;
+    try {
+      var dataUrl = await new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          resolve(reader.result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      var img = await new Promise(function (resolve, reject) {
+        var el = new Image();
+        el.onload = function () {
+          resolve(el);
+        };
+        el.onerror = reject;
+        el.src = dataUrl;
+      });
+      var maxDim = 1400;
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (file.size <= 120 * 1024 && w <= maxDim && h <= maxDim) return file;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+        } else {
+          w = Math.round((w * maxDim) / h);
+          h = maxDim;
+        }
+      }
+      var canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      var outType = file.type === "image/png" ? "image/png" : "image/webp";
+      var blob = await new Promise(function (resolve) {
+        canvas.toBlob(resolve, outType, 0.82);
+      });
+      if (file.type === "image/png" && (!blob || blob.size >= file.size)) {
+        blob = await new Promise(function (resolve) {
+          canvas.toBlob(resolve, "image/jpeg", 0.84);
+        });
+      }
+      if (blob && blob.size > 0 && blob.size < file.size) {
+        return blob;
+      }
+    } catch {
+      // في حال تعذر الضغط نرفع الملف الأصلي
     }
+    return file;
+  }
+
+  // إدارة مواد البناء (معرض صور متعدد، أنواع وقياسات، إخفاء/إظهار، حذف)
+  var editingMatImages = [];
+  var editingMatVariants = [];
+
+  function renderMatGalleryEditor() {
+    var box = document.getElementById("mat-gallery-editor");
+    if (!box) return;
+    if (!editingMatImages.length) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = editingMatImages
+      .map(function (url, idx) {
+        var isMain = idx === 0;
+        return (
+          '<div class="admin-gallery-tile">' +
+          '<img src="' +
+          escapeHtml(url) +
+          '" alt="صورة ' +
+          (idx + 1) +
+          '">' +
+          '<div class="admin-gallery-actions">' +
+          (isMain
+            ? '<span class="mat-pill">★ الرئيسية</span>'
+            : '<button type="button" class="btn btn-outline btn-sm" data-gal-main="' + idx + '">رئيسية</button>') +
+          '<button type="button" class="btn btn-outline btn-sm" data-gal-prev="' +
+          idx +
+          '"' +
+          (idx === 0 ? " disabled" : "") +
+          '>→</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-gal-next="' +
+          idx +
+          '"' +
+          (idx === editingMatImages.length - 1 ? " disabled" : "") +
+          '>←</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-gal-del="' +
+          idx +
+          '">حذف</button>' +
+          "</div>" +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function syncVariantsFromDom() {
+    var box = document.getElementById("mat-variants-editor");
+    if (!box) return;
+    editingMatVariants = Array.from(box.querySelectorAll(".admin-variant-row")).map(function (row) {
+      return {
+        label: row.querySelector(".var-label")?.value.trim() || "",
+        price: row.querySelector(".var-price")?.value.trim() || "",
+        unit: row.querySelector(".var-unit")?.value.trim() || "",
+        in_stock: row.querySelector(".var-stock")?.value !== "0"
+      };
+    });
+  }
+
+  function renderMatVariantsEditor() {
+    var box = document.getElementById("mat-variants-editor");
+    if (!box) return;
+    if (!editingMatVariants.length) {
+      box.innerHTML = '<div class="empty-state" style="padding:10px;">لا توجد قياسات مضافة بعد (اختياري).</div>';
+      return;
+    }
+    box.innerHTML = editingMatVariants
+      .map(function (v, idx) {
+        return (
+          '<div class="admin-variant-row" data-var-idx="' +
+          idx +
+          '">' +
+          '<input type="text" class="var-label" value="' +
+          escapeHtml(v.label) +
+          '" placeholder="القياس / النوع (مثال: 12 ملم (1/2 إنج))">' +
+          '<input type="text" class="var-price" value="' +
+          escapeHtml(v.price || "") +
+          '" placeholder="السعر د.ع (اختياري)">' +
+          '<input type="text" class="var-unit" value="' +
+          escapeHtml(v.unit || "") +
+          '" placeholder="الوحدة (اختياري)">' +
+          '<select class="var-stock"><option value="1"' +
+          (v.in_stock !== false ? " selected" : "") +
+          '>متوفر</option><option value="0"' +
+          (v.in_stock === false ? " selected" : "") +
+          '>غير متوفر</option></select>' +
+          '<button type="button" class="btn btn-danger btn-sm var-del-btn" data-var-del="' +
+          idx +
+          '">حذف</button>' +
+          "</div>"
+        );
+      })
+      .join("");
   }
 
   function resetMaterialForm() {
@@ -644,43 +827,111 @@
     document.getElementById("mat-price").value = "";
     document.getElementById("mat-stock").value = "1";
     document.getElementById("mat-visible").checked = true;
-    document.getElementById("mat-image-input").value = "";
+    var imgsInput = document.getElementById("mat-images-input");
+    if (imgsInput) imgsInput.value = "";
     document.getElementById("mat-form-title").textContent = "إضافة مادة جديدة";
     document.getElementById("mat-cancel-edit").hidden = true;
-    setMaterialPreview("");
+    editingMatImages = [];
+    editingMatVariants = [];
+    renderMatGalleryEditor();
+    renderMatVariantsEditor();
   }
+
+  renderMatVariantsEditor();
 
   var matSearchAdmin = document.getElementById("admin-mat-search");
   if (matSearchAdmin) {
     matSearchAdmin.addEventListener("input", renderMaterials);
   }
 
-  var matImgInput = document.getElementById("mat-image-input");
-  if (matImgInput) {
-    matImgInput.addEventListener("change", async function (e) {
-      var file = e.target.files && e.target.files[0];
-      if (!file) return;
+  var matImgsInput = document.getElementById("mat-images-input");
+  if (matImgsInput) {
+    matImgsInput.addEventListener("change", async function (e) {
+      var files = Array.from(e.target.files || []);
+      if (!files.length) return;
       try {
-        var res = await fetch("/api/admin/upload?folder=materials", {
-          method: "POST",
-          headers: { "Content-Type": file.type || "application/octet-stream" },
-          body: file
-        });
-        var data = await res.json();
-        if (!res.ok) throw new Error(data.error || "فشل رفع صورة المادة.");
-        setMaterialPreview(data.imageUrl);
-        showToast("تم رفع صورة المادة بنجاح.");
+        for (var i = 0; i < files.length; i += 1) {
+          var compressed = await compressImageBeforeUpload(files[i]);
+          var res = await fetch("/api/admin/upload?folder=materials", {
+            method: "POST",
+            headers: { "Content-Type": compressed.type || files[i].type || "application/octet-stream" },
+            body: compressed
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || "فشل رفع صورة المادة.");
+          editingMatImages.push(data.imageUrl);
+        }
+        renderMatGalleryEditor();
+        showToast("تم رفع وضغط " + files.length + " صورة بنجاح.");
       } catch (err) {
         showToast(err.message, true);
+      } finally {
+        matImgsInput.value = "";
       }
     });
   }
 
-  var matClearImg = document.getElementById("mat-clear-img");
-  if (matClearImg) {
-    matClearImg.addEventListener("click", function () {
-      document.getElementById("mat-image-input").value = "";
-      setMaterialPreview("");
+  var matGalEditor = document.getElementById("mat-gallery-editor");
+  if (matGalEditor) {
+    matGalEditor.addEventListener("click", function (e) {
+      var mainBtn = e.target.closest("[data-gal-main]");
+      if (mainBtn) {
+        var mIdx = Number(mainBtn.getAttribute("data-gal-main"));
+        if (mIdx > 0 && mIdx < editingMatImages.length) {
+          var chosen = editingMatImages.splice(mIdx, 1)[0];
+          editingMatImages.unshift(chosen);
+          renderMatGalleryEditor();
+        }
+        return;
+      }
+      var prevBtn = e.target.closest("[data-gal-prev]");
+      if (prevBtn) {
+        var pIdx = Number(prevBtn.getAttribute("data-gal-prev"));
+        if (pIdx > 0) {
+          var tmpP = editingMatImages[pIdx - 1];
+          editingMatImages[pIdx - 1] = editingMatImages[pIdx];
+          editingMatImages[pIdx] = tmpP;
+          renderMatGalleryEditor();
+        }
+        return;
+      }
+      var nextBtn = e.target.closest("[data-gal-next]");
+      if (nextBtn) {
+        var nIdx = Number(nextBtn.getAttribute("data-gal-next"));
+        if (nIdx < editingMatImages.length - 1) {
+          var tmpN = editingMatImages[nIdx + 1];
+          editingMatImages[nIdx + 1] = editingMatImages[nIdx];
+          editingMatImages[nIdx] = tmpN;
+          renderMatGalleryEditor();
+        }
+        return;
+      }
+      var delBtn = e.target.closest("[data-gal-del]");
+      if (delBtn) {
+        var dIdx = Number(delBtn.getAttribute("data-gal-del"));
+        editingMatImages.splice(dIdx, 1);
+        renderMatGalleryEditor();
+      }
+    });
+  }
+
+  var addMatVarBtn = document.getElementById("add-mat-variant-btn");
+  if (addMatVarBtn) {
+    addMatVarBtn.addEventListener("click", function () {
+      syncVariantsFromDom();
+      editingMatVariants.push({ label: "", price: "", unit: "", in_stock: true });
+      renderMatVariantsEditor();
+    });
+  }
+
+  var matVarEditor = document.getElementById("mat-variants-editor");
+  if (matVarEditor) {
+    matVarEditor.addEventListener("click", function (e) {
+      var delBtn = e.target.closest("[data-var-del]");
+      if (!delBtn) return;
+      syncVariantsFromDom();
+      editingMatVariants.splice(Number(delBtn.getAttribute("data-var-del")), 1);
+      renderMatVariantsEditor();
     });
   }
 
@@ -693,6 +944,7 @@
   if (matForm) {
     matForm.addEventListener("submit", async function (e) {
       e.preventDefault();
+      syncVariantsFromDom();
       var id = document.getElementById("mat-id").value;
       var payload = {
         name: document.getElementById("mat-name").value.trim(),
@@ -701,7 +953,11 @@
         price: document.getElementById("mat-price").value.trim(),
         inStock: document.getElementById("mat-stock").value === "1",
         isVisible: document.getElementById("mat-visible").checked,
-        imageUrl: document.getElementById("mat-image-url").value.trim()
+        imageUrl: editingMatImages[0] || "",
+        images: editingMatImages.slice(),
+        variants: editingMatVariants.filter(function (v) {
+          return v.label;
+        })
       };
       try {
         var res = id
@@ -780,7 +1036,14 @@
         document.getElementById("mat-price").value = m.price || "";
         document.getElementById("mat-stock").value = m.in_stock !== 0 ? "1" : "0";
         document.getElementById("mat-visible").checked = m.is_visible !== 0;
-        setMaterialPreview(m.image_url || "");
+        editingMatImages = Array.isArray(m.images) && m.images.length ? m.images.slice() : m.image_url ? [m.image_url] : [];
+        editingMatVariants = Array.isArray(m.variants)
+          ? m.variants.map(function (v) {
+              return { label: v.label, price: v.price || "", unit: v.unit || "", in_stock: v.in_stock !== false };
+            })
+          : [];
+        renderMatGalleryEditor();
+        renderMatVariantsEditor();
         document.getElementById("mat-form-title").textContent = "تعديل المادة";
         document.getElementById("mat-cancel-edit").hidden = false;
         return;
@@ -862,6 +1125,7 @@
                     (idx + 1) +
                     "</td><td>" +
                     escapeHtml(it.name) +
+                    (it.variant ? " (" + escapeHtml(it.variant) + ")" : "") +
                     "</td><td>" +
                     escapeHtml(it.quantity) +
                     " " +
@@ -952,15 +1216,16 @@
     var file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
+      var compressed = await compressImageBeforeUpload(file);
       var res = await fetch("/api/admin/upload", {
         method: "POST",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: file
+        headers: { "Content-Type": compressed.type || file.type || "application/octet-stream" },
+        body: compressed
       });
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || "فشل رفع الصورة.");
       setProjectPreview(data.imageUrl);
-      showToast("تم رفع الصورة بنجاح.");
+      showToast("تم ضغط ورفع صورة المشروع بنجاح.");
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1049,7 +1314,9 @@
             badge: "عرض خاص",
             title: document.getElementById("promo-title").value.trim(),
             discount: document.getElementById("promo-discount").value.trim(),
-            endDate: document.getElementById("promo-end-date").value.trim()
+            endDate: document.getElementById("promo-end-date").value.trim(),
+            priceBefore: (document.getElementById("promo-price-before")?.value || "").trim(),
+            priceAfter: (document.getElementById("promo-price-after")?.value || "").trim()
           }
         })
       });

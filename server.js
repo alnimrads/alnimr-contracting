@@ -290,6 +290,67 @@ function sanitizeImageUrl(raw) {
   return s.slice(0, 300);
 }
 
+function sanitizeImagesList(rawImages, fallbackSingle) {
+  const list = Array.isArray(rawImages) ? rawImages : [];
+  const cleaned = list
+    .map((u) => sanitizeImageUrl(u))
+    .filter(Boolean)
+    .slice(0, 12);
+  if (!cleaned.length && fallbackSingle) {
+    const single = sanitizeImageUrl(fallbackSingle);
+    if (single) cleaned.push(single);
+  }
+  return cleaned;
+}
+
+function sanitizeVariantsList(rawVariants) {
+  if (!Array.isArray(rawVariants)) return [];
+  return rawVariants
+    .map((v) => ({
+      label: String(v && v.label ? v.label : "").trim().slice(0, 120),
+      unit: String(v && v.unit ? v.unit : "").trim().slice(0, 60),
+      price: String(v && v.price !== undefined && v.price !== null ? v.price : "").trim().slice(0, 80),
+      in_stock: v && (v.in_stock === false || v.inStock === false) ? false : true
+    }))
+    .filter((v) => v.label)
+    .slice(0, 30);
+}
+
+function normalizeDigitsServer(val) {
+  return String(val || "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+function validateIraqiPhoneServer(raw) {
+  const cleaned = normalizeDigitsServer(raw).trim().replace(/[\s\-()]/g, "");
+  return /^(?:07[3-9]\d{8}|\+?9647[3-9]\d{8}|009647[3-9]\d{8})$/.test(cleaned);
+}
+
+function validateMaterialQtyServer(rawQty, unit) {
+  const cleanStr = normalizeDigitsServer(rawQty).trim();
+  const num = Number(cleanStr);
+  if (!cleanStr || !Number.isFinite(num) || num <= 0) {
+    return { ok: false, error: "يرجى إدخال كمية موجبة أكبر من صفر." };
+  }
+  const normUnit = String(unit || "").replace(/ة/g, "ه");
+  const isIntUnit = /قطعه|كيس|طابوق|بلوك|عدد/.test(normUnit);
+  if (isIntUnit && (!Number.isInteger(num) || /\./.test(cleanStr))) {
+    return {
+      ok: false,
+      error: `الكمية لوحدة (${unit}) يجب أن تكون عدداً صحيحاً موجباً بدون كسور.`
+    };
+  }
+  const max = /قطعه|طابوق|بلوك/.test(normUnit) ? 50000 : /كيس/.test(normUnit) ? 5000 : 1000;
+  if (num > max) {
+    return {
+      ok: false,
+      error: `الحد الأقصى للطلب الواحد هو ${max.toLocaleString("en-US")} ${unit}. للكميات الأكبر تواصل معنا مباشرة.`
+    };
+  }
+  return { ok: true, value: Math.round(num * 100) / 100 };
+}
+
 function removeUploadedImageIfLocal(imageUrl) {
   if (typeof imageUrl !== "string") return;
   let baseDir = null;
@@ -487,16 +548,31 @@ async function requestHandler(req, res) {
       const orderType = body.orderType === "materials" ? "materials" : "service";
 
       if (orderType === "materials") {
+        if (!validateIraqiPhoneServer(phone)) {
+          return sendJson(req, res, 400, {
+            error: "يرجى إدخال رقم هاتف عراقي صحيح (مثال: 07701234567)."
+          });
+        }
+        const detailedAddress = String(body.detailedAddress || "").trim().slice(0, 240);
         const rawItems = Array.isArray(body.items) ? body.items : [];
-        const items = rawItems
-          .map((item) => ({
+        const items = [];
+        for (const item of rawItems) {
+          const itemName = String(item.name || "").trim().slice(0, 140);
+          const itemUnit = String(item.unit || "").trim().slice(0, 60);
+          if (!itemName) continue;
+          const qCheck = validateMaterialQtyServer(item.quantity, itemUnit);
+          if (!qCheck.ok) {
+            return sendJson(req, res, 400, { error: `${itemName}: ${qCheck.error}` });
+          }
+          items.push({
             id: Number(item.id) || 0,
-            name: String(item.name || "").trim().slice(0, 140),
-            unit: String(item.unit || "").trim().slice(0, 60),
+            name: itemName,
+            variant: String(item.variant || "").trim().slice(0, 120),
+            unit: itemUnit,
             price: String(item.price || "").trim().slice(0, 80),
-            quantity: Math.max(1, Math.min(100000, Number(item.quantity) || 0))
-          }))
-          .filter((item) => item.name && item.quantity > 0);
+            quantity: qCheck.value
+          });
+        }
 
         if (!name || !phone || !area || items.length === 0) {
           return sendJson(req, res, 400, {
@@ -509,6 +585,7 @@ async function requestHandler(req, res) {
           name,
           phone,
           area,
+          detailedAddress,
           service: "طلب تجهيز مواد بناء",
           message,
           orderType: "materials",
@@ -584,6 +661,7 @@ async function requestHandler(req, res) {
           "الاسم",
           "رقم الهاتف",
           "المنطقة",
+          "العنوان التفصيلي",
           "نوع الخدمة",
           "قائمة المواد والكميات",
           "الرسالة",
@@ -593,7 +671,9 @@ async function requestHandler(req, res) {
         const lines = [header.map(escapeCsvCell).join(",")];
         for (const o of orders) {
           const itemsSummary = Array.isArray(o.items) && o.items.length
-            ? o.items.map((it) => `${it.name}: ${it.quantity} ${it.unit}`).join(" | ")
+            ? o.items
+                .map((it) => `${it.name}${it.variant ? ` (${it.variant})` : ""}: ${it.quantity} ${it.unit}`)
+                .join(" | ")
             : "";
           lines.push(
             [
@@ -602,6 +682,7 @@ async function requestHandler(req, res) {
               o.name,
               o.phone,
               o.area,
+              o.detailed_address || "",
               o.service,
               itemsSummary,
               o.message,
@@ -680,7 +761,9 @@ async function requestHandler(req, res) {
         const unit = String(body.unit || "").trim().slice(0, 60);
         const price = String(body.price || "").trim().slice(0, 80);
         const iconKey = String(body.iconKey || "cement").trim().slice(0, 40);
-        const imageUrl = sanitizeImageUrl(body.imageUrl);
+        const images = sanitizeImagesList(body.images, body.imageUrl);
+        const imageUrl = images[0] || "";
+        const variants = sanitizeVariantsList(body.variants);
         const inStock = body.inStock !== false;
         const isVisible = body.isVisible !== false;
 
@@ -695,6 +778,8 @@ async function requestHandler(req, res) {
           price,
           iconKey,
           imageUrl,
+          images,
+          variants,
           inStock,
           isVisible
         });
@@ -714,7 +799,9 @@ async function requestHandler(req, res) {
           const unit = String(body.unit || "").trim().slice(0, 60);
           const price = String(body.price || "").trim().slice(0, 80);
           const iconKey = String(body.iconKey || existing.icon_key || "cement").trim().slice(0, 40);
-          const imageUrl = sanitizeImageUrl(body.imageUrl);
+          const images = sanitizeImagesList(body.images, body.imageUrl);
+          const imageUrl = images[0] || "";
+          const variants = sanitizeVariantsList(body.variants);
           const inStock = body.inStock !== false;
           const isVisible = body.isVisible !== false;
 
@@ -722,8 +809,11 @@ async function requestHandler(req, res) {
             return sendJson(req, res, 400, { error: "يرجى كتابة اسم المادة والتصنيف ووحدة البيع." });
           }
 
-          if (existing.image_url && existing.image_url !== imageUrl) {
-            removeUploadedImageIfLocal(existing.image_url);
+          const prevImgs = Array.isArray(existing.images) ? existing.images : existing.image_url ? [existing.image_url] : [];
+          for (const oldImg of prevImgs) {
+            if (oldImg && !images.includes(oldImg)) {
+              removeUploadedImageIfLocal(oldImg);
+            }
           }
 
           const material = db.updateMaterial(materialId, {
@@ -733,6 +823,8 @@ async function requestHandler(req, res) {
             price,
             iconKey,
             imageUrl,
+            images,
+            variants,
             inStock,
             isVisible
           });
@@ -752,8 +844,9 @@ async function requestHandler(req, res) {
         if (method === "DELETE") {
           const removed = db.deleteMaterial(materialId);
           if (!removed) return sendJson(req, res, 404, { error: "المادة غير موجودة." });
-          if (removed.image_url) {
-            removeUploadedImageIfLocal(removed.image_url);
+          const removedImgs = Array.isArray(removed.images) ? removed.images : removed.image_url ? [removed.image_url] : [];
+          for (const img of removedImgs) {
+            if (img) removeUploadedImageIfLocal(img);
           }
           return sendJson(req, res, 200, { ok: true, materials: db.getAllMaterials() });
         }
@@ -818,7 +911,9 @@ async function requestHandler(req, res) {
             promo_badge: String(body.promo.badge || "عرض خاص").trim().slice(0, 40),
             promo_title: String(body.promo.title || "عروض رأس السنة").trim().slice(0, 120),
             promo_discount: String(body.promo.discount || "50%").trim().slice(0, 30),
-            promo_end_date: String(body.promo.endDate || "5/1").trim().slice(0, 40)
+            promo_end_date: String(body.promo.endDate || "5/1/2027").trim().slice(0, 40),
+            promo_price_before: String(body.promo.priceBefore || "").trim().slice(0, 60),
+            promo_price_after: String(body.promo.priceAfter || "").trim().slice(0, 60)
           });
         }
 

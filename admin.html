@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#122036">
   <link rel="icon" type="image/jpeg" href="/assets/logo.jpg">
-  <link rel="stylesheet" href="/css/admin.css?v=20261230c">
+  <link rel="stylesheet" href="/css/admin.css?v=20261230s4">
 </head>
 <body>
   <!-- شاشة التحقق المبدئي -->
@@ -199,14 +199,19 @@
                 <span>إظهار المادة في الموقع للزبائن</span>
               </label>
               <div class="field">
-                <label for="mat-image-input">صورة المادة (اختياري من جهازك)</label>
-                <input id="mat-image-input" type="file" accept="image/jpeg,image/png,image/webp">
-                <input id="mat-image-url" type="hidden">
+                <label for="mat-images-input">صور المادة (يمكنك رفع أكثر من صورة — تضغط تلقائياً)</label>
+                <input id="mat-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
               </div>
-              <div id="mat-preview-wrap" class="upload-preview" hidden>
-                <img id="mat-preview-img" src="" alt="معاينة صورة المادة">
-                <button type="button" id="mat-clear-img" class="btn btn-ghost btn-sm">إزالة الصورة</button>
+              <div id="mat-gallery-editor" class="admin-gallery-editor" hidden></div>
+
+              <div class="field">
+                <div class="panel-head-row" style="margin-bottom: 8px;">
+                  <label style="margin:0;">الأنواع والقياسات (لكل قياس سعر وتوفر)</label>
+                  <button type="button" id="add-mat-variant-btn" class="btn btn-outline btn-sm">+ إضافة نوع / قياس</button>
+                </div>
+                <div id="mat-variants-editor" class="admin-variants-editor"></div>
               </div>
+
               <div class="form-actions">
                 <button type="submit" id="mat-save-btn" class="btn btn-gold">حفظ المادة</button>
                 <button type="button" id="mat-cancel-edit" class="btn btn-outline" hidden>إلغاء التعديل</button>
@@ -289,7 +294,17 @@
                 </div>
                 <div class="field">
                   <label for="promo-end-date">تاريخ الانتهاء</label>
-                  <input id="promo-end-date" type="text" required placeholder="5/1">
+                  <input id="promo-end-date" type="text" required placeholder="5/1/2027">
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="promo-price-before">سعر الباقة قبل الخصم (اختياري — د.ع)</label>
+                  <input id="promo-price-before" type="text" placeholder="اتركه فارغاً أو أدخل السعر قبل الخصم">
+                </div>
+                <div class="field">
+                  <label for="promo-price-after">سعر الباقة بعد الخصم (اختياري — د.ع)</label>
+                  <input id="promo-price-after" type="text" placeholder="اتركه فارغاً أو أدخل السعر بعد الخصم">
                 </div>
               </div>
               <button type="submit" class="btn btn-gold">حفظ شريط العرض</button>
@@ -322,7 +337,7 @@
         <div class="two-col-grid">
           <div class="panel-card">
             <h2 class="panel-title">معلومات الشركة والتواصل</h2>
-            <form id="settings-form" class="admin-form">
+            <form id="settings-form" class="admin-form" novalidate>
               <div class="field">
                 <label for="set-phone">رقم الهاتف</label>
                 <input id="set-phone" type="text" dir="ltr" placeholder="0770XXXXXXX">
@@ -343,19 +358,19 @@
               <h3 class="sub-heading">روابط التواصل الاجتماعي</h3>
               <div class="field">
                 <label for="set-fb">فيسبوك (Facebook)</label>
-                <input id="set-fb" type="url" dir="ltr" placeholder="https://facebook.com/...">
+                <input id="set-fb" type="text" dir="ltr" placeholder="https://facebook.com/...">
               </div>
               <div class="field">
                 <label for="set-ig">إنستغرام (Instagram)</label>
-                <input id="set-ig" type="url" dir="ltr" placeholder="https://instagram.com/...">
+                <input id="set-ig" type="text" dir="ltr" placeholder="https://instagram.com/...">
               </div>
               <div class="field">
                 <label for="set-tt">تيك توك (TikTok)</label>
-                <input id="set-tt" type="url" dir="ltr" placeholder="https://tiktok.com/@...">
+                <input id="set-tt" type="text" dir="ltr" placeholder="https://tiktok.com/@...">
               </div>
               <div class="field">
                 <label for="set-yt">يوتيوب (YouTube)</label>
-                <input id="set-yt" type="url" dir="ltr" placeholder="https://youtube.com/@...">
+                <input id="set-yt" type="text" dir="ltr" placeholder="https://youtube.com/@...">
               </div>
 
               <button type="submit" class="btn btn-gold">حفظ إعدادات الموقع</button>
@@ -381,6 +396,7 @@
   <!-- نموذج كشف الطلب الرسمي للطباعة (يظهر فقط عند الطباعة) -->
   <section id="print-voucher" class="print-voucher" aria-hidden="true"></section>
 
-  <script src="/js/admin.js?v=20261230c"></script>
+  <script src="/js/config.js?v=20261230s4"></script>
+  <script src="/js/admin.js?v=20261230s4"></script>
 </body>
 </html>

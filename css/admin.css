@@ -1003,3 +1003,63 @@ h1, h2, h3, .kpi-value, .admin-brand strong {
     font-weight: 700;
   }
 }
+
+.admin-gallery-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 10px;
+}
+
+.admin-gallery-tile {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--bg);
+  display: grid;
+  gap: 8px;
+}
+
+.admin-gallery-tile img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.admin-gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.admin-variants-editor {
+  display: grid;
+  gap: 8px;
+}
+
+.form-grid-2 {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .form-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.admin-variant-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+@media (min-width: 720px) {
+  .admin-variant-row {
+    grid-template-columns: 2fr 1.2fr 1fr 1fr auto;
+    align-items: center;
+  }
+}

@@ -34,7 +34,9 @@
 
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
   <link rel="apple-touch-icon" href="assets/logo.jpg">
-  <link rel="stylesheet" href="css/styles.css?v=20261230c">
+  <link rel="preload" href="assets/fonts/nimr-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/nimr-text.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css?v=20261230s4">
 </head>
 <body>
   <!-- أيقونات SVG مشتركة -->
@@ -88,8 +90,8 @@
        ===================================================================== -->
   <div class="offer-bar" id="promo-banner" data-offer>
     <div class="wrap">
-      <p id="promo-text">عروض رأس السنة: خصم 50% على تصميم بيتك كامل، لغاية يوم 5/1</p>
-      <a class="btn btn-paper btn-small" id="promo-cta" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50%)">احجز العرض</a>
+      <p id="promo-text">عروض رأس السنة: خصم 50% على تصميم بيتك كامل، لغاية يوم 5/1/2027</p>
+      <a class="btn btn-paper btn-small" id="promo-cta" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50% — لغاية 5/1/2027)" data-offer-note="1">احجز العرض</a>
     </div>
   </div>
 
@@ -97,6 +99,20 @@
        1) الهيدر الثابت
        ===================================================================== -->
   <header class="site-header" id="top">
+    <div class="header-contact-strip" id="header-contact-strip" hidden>
+      <div class="wrap">
+        <a class="h-strip-link" data-phone-cta hidden>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+          <span>هاتف:</span>
+          <bdi data-config-text="phone"></bdi>
+        </a>
+        <a class="h-strip-link h-strip-wa" data-whatsapp-cta hidden>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
+          <span>واتساب:</span>
+          <bdi data-config-text="whatsapp"></bdi>
+        </a>
+      </div>
+    </div>
     <div class="wrap">
       <a class="brand" href="#top">
         <img src="assets/logo.jpg" alt="شعار شركة النمر البصري للمقاولات والعقار THE TIGER" width="88" height="88">
@@ -110,16 +126,20 @@
         <a href="#services">خدماتنا</a>
         <a href="#package">باقة التصميم</a>
         <a href="#steps">خطوات العمل</a>
-        <a href="#projects">مشاريعنا</a>
-        <a href="#materials">تجهيز مواد البناء</a>
+        <a href="#projects" id="nav-projects-link" data-nav-projects hidden>مشاريعنا</a>
         <a href="#why">ليش النمر البصري</a>
         <a href="#faq">أسئلة شائعة</a>
-        <a href="#contact">تواصل ويانا</a>
+        <a href="#contact" id="nav-contact-link">تواصل ويانا</a>
       </nav>
 
       <a class="btn btn-gold btn-small header-mat" href="#materials">تجهيز مواد البناء</a>
 
-      <a class="btn btn-navy header-wa" href="#contact" data-whatsapp-cta>
+      <a class="btn btn-small header-tel" id="header-tel-btn" data-phone-cta hidden aria-label="اتصال هاتفي">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+        <span>اتصال</span>
+      </a>
+
+      <a class="btn btn-navy header-wa" id="header-wa-btn" data-whatsapp-cta hidden>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
         <span>تواصل ويانا</span>
       </a>
@@ -145,7 +165,7 @@
         <div class="hero-text">
           <p>تصميم وبناء وإشراف من شركة وحدة بالبصرة.</p>
           <div class="actions">
-            <a class="btn btn-gold" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50%)">اطلب تصميمك</a>
+            <a class="btn btn-gold" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50% — لغاية 5/1/2027)" data-offer-note="1">اطلب تصميمك</a>
             <a class="btn btn-line" href="#services">شوف خدماتنا</a>
             <a class="btn btn-line btn-mat-hero" href="#materials">تجهيز مواد البناء</a>
           </div>
@@ -360,17 +380,17 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plan1"/></svg>
               </div>
               <svg class="light" viewBox="0 0 260 165" aria-hidden="true">
-                <g class="wo"><path d="M20 20H240V145H20Z"/></g>
-                <g class="wi"><path d="M105 20V145M105 86H240M20 98H105"/></g>
-                <path class="thin" d="M112 24v28M117 24v28M122 24v28M127 24v28"/>
-                <rect class="win" x="45" y="18" width="38" height="4"/>
-                <rect class="win" x="155" y="18" width="50" height="4"/>
-                <path class="door" d="M105 110 A16 16 0 0 0 121 126"/>
+                <g class="wo"><path d="M18 18H242V147H18Z"/></g>
+                <g class="wi"><path d="M108 18V147M108 84H242M18 96H108"/></g>
+                <path class="thin" d="M114 22v26M119 22v26M124 22v26M129 22v26"/>
+                <rect class="win" x="42" y="16" width="38" height="4"/>
+                <rect class="win" x="158" y="16" width="52" height="4"/>
+                <path class="door" d="M108 110 A16 16 0 0 0 124 126"/>
                 <g class="lbs">
-                  <text class="lb" x="62" y="58">الاستقبال</text>
-                  <text class="lb" x="172" y="52">الصالة</text>
-                  <text class="lb" x="172" y="116">المطبخ</text>
-                  <text class="lb" x="62" y="122">المدخل</text>
+                  <text class="lb" x="63" y="57">الاستقبال</text>
+                  <text class="lb" x="184" y="52">الصالة</text>
+                  <text class="lb" x="178" y="116">المطبخ</text>
+                  <text class="lb" x="63" y="122">المدخل</text>
                 </g>
               </svg>
             </li>
@@ -382,16 +402,16 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plan2"/></svg>
               </div>
               <svg class="light" viewBox="0 0 260 165" aria-hidden="true">
-                <g class="wo"><path d="M20 20H240V145H20Z"/></g>
-                <g class="wi"><path d="M130 20V145M20 82H130M130 92H240"/></g>
-                <line class="below" x1="20" y1="115" x2="240" y2="115"/>
-                <rect class="win" x="50" y="18" width="42" height="4"/>
-                <rect class="win" x="165" y="18" width="42" height="4"/>
+                <g class="wo"><path d="M18 18H242V147H18Z"/></g>
+                <g class="wi"><path d="M130 18V147M18 82H130M130 92H242"/></g>
+                <line class="below" x1="130" y1="110" x2="242" y2="110"/>
+                <rect class="win" x="48" y="16" width="42" height="4"/>
+                <rect class="win" x="166" y="16" width="42" height="4"/>
                 <g class="lbs">
-                  <text class="lb" x="75" y="50">جناح رئيسي</text>
-                  <text class="lb" x="185" y="55">غرفة نوم ١</text>
-                  <text class="lb" x="75" y="114">غرفة نوم ٢</text>
-                  <text class="lb" x="185" y="118">شرفة</text>
+                  <text class="lb" x="74" y="50">جناح رئيسي</text>
+                  <text class="lb" x="186" y="55">غرفة نوم <tspan dir="ltr">1</tspan></text>
+                  <text class="lb" x="74" y="116">غرفة نوم <tspan dir="ltr">2</tspan></text>
+                  <text class="lb" x="186" y="130">شرفة</text>
                 </g>
               </svg>
             </li>
@@ -403,19 +423,19 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-elev"/></svg>
               </div>
               <svg viewBox="0 0 260 165" aria-hidden="true">
-                <line class="gr" x1="16" y1="138" x2="244" y2="138"/>
-                <rect class="ff" x="34" y="46" width="166" height="92"/>
-                <rect class="fs" x="128" y="30" width="72" height="58"/>
-                <rect class="gl" x="52" y="96" width="38" height="28"/>
-                <rect class="gl" x="52" y="56" width="38" height="24"/>
-                <rect class="gl" x="142" y="44" width="44" height="28"/>
-                <rect class="dr" x="104" y="96" width="24" height="42"/>
-                <line class="lvl" x1="205" y1="138" x2="244" y2="138"/>
-                <line class="lvl" x1="205" y1="90" x2="244" y2="90"/>
-                <line class="lvl" x1="205" y1="30" x2="244" y2="30"/>
-                <text class="lv" x="210" y="133">+0.00</text>
-                <text class="lv" x="210" y="85">+3.60</text>
-                <text class="lv" x="210" y="25">+7.20</text>
+                <line class="gr" x1="12" y1="138" x2="196" y2="138"/>
+                <rect class="ff" x="24" y="46" width="160" height="92"/>
+                <rect class="fs" x="114" y="30" width="70" height="58"/>
+                <rect class="gl" x="42" y="96" width="36" height="28"/>
+                <rect class="gl" x="42" y="56" width="36" height="24"/>
+                <rect class="gl" x="128" y="44" width="42" height="28"/>
+                <rect class="dr" x="92" y="96" width="22" height="42"/>
+                <line class="lvl" x1="190" y1="138" x2="252" y2="138"/>
+                <line class="lvl" x1="190" y1="90" x2="252" y2="90"/>
+                <line class="lvl" x1="190" y1="30" x2="252" y2="30"/>
+                <text class="lv" x="200" y="132" direction="ltr" unicode-bidi="isolate">+0.00</text>
+                <text class="lv" x="200" y="84" direction="ltr" unicode-bidi="isolate">+3.60</text>
+                <text class="lv" x="200" y="24" direction="ltr" unicode-bidi="isolate">+7.20</text>
               </svg>
             </li>
 
@@ -464,10 +484,11 @@
 
           <div class="title-block rv" style="--d:5">
             <p class="fifty" id="pkg-discount" data-offer>50%</p>
-            <p class="fifty-text" id="pkg-offer-text" data-offer>خصم على تصميم بيتك كامل ضمن عروض رأس السنة لغاية يوم 5/1</p>
+            <p class="fifty-text" id="pkg-offer-text" data-offer>خصم على تصميم بيتك كامل ضمن عروض رأس السنة لغاية يوم 5/1/2027</p>
+            <div class="pkg-prices" id="pkg-prices" hidden></div>
             <p class="own">باقة متكاملة تشوف بيها بيتك بوضوح قبل البناء</p>
             <p class="note">مخططات معمارية مدروسة ومجسم واضح يغنيك عن التعديلات المكلفة وقت البناء.</p>
-            <a class="btn btn-gold" id="pkg-cta" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50%)">اطلب باقة التصميم</a>
+            <a class="btn btn-gold" id="pkg-cta" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50% — لغاية 5/1/2027)" data-offer-note="1">احجز العرض الآن</a>
           </div>
         </div>
       </div>
@@ -547,66 +568,10 @@
     <!-- ===================================================================
          7) مشاريعنا
          =================================================================== -->
-    <section class="projects" id="projects" aria-labelledby="h-projects">
+    <section class="projects" id="projects" hidden aria-labelledby="h-projects">
       <div class="wrap">
         <h2 id="h-projects" class="rv">مشاريعنا</h2>
-
-        <ul class="shots" id="projects-grid">
-          <li class="rv" style="--d:0">
-            <div class="shot">
-              <span class="shot-label">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-frame"/></svg>
-                صورة مشروع
-              </span>
-            </div>
-            <h3>مشروع سكني — البصرة</h3>
-            <p class="area">يُحدّث تلقائياً من لوحة التحكم</p>
-          </li>
-
-          <li class="rv" style="--d:1">
-            <div class="shot">
-              <span class="shot-label">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-frame"/></svg>
-                صورة مشروع
-              </span>
-            </div>
-            <h3>تصميم واجهة ومخطط</h3>
-            <p class="area">يُحدّث تلقائياً من لوحة التحكم</p>
-          </li>
-
-          <li class="rv" style="--d:2">
-            <div class="shot">
-              <span class="shot-label">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-frame"/></svg>
-                صورة مشروع
-              </span>
-            </div>
-            <h3>بناء وتسليم مفتاح</h3>
-            <p class="area">يُحدّث تلقائياً من لوحة التحكم</p>
-          </li>
-
-          <li class="rv" style="--d:3">
-            <div class="shot">
-              <span class="shot-label">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-frame"/></svg>
-                صورة مشروع
-              </span>
-            </div>
-            <h3>إشراف هندسي</h3>
-            <p class="area">يُحدّث تلقائياً من لوحة التحكم</p>
-          </li>
-
-          <li class="rv" style="--d:4">
-            <div class="shot">
-              <span class="shot-label">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-frame"/></svg>
-                صورة مشروع
-              </span>
-            </div>
-            <h3>عقار سكني</h3>
-            <p class="area">يُحدّث تلقائياً من لوحة التحكم</p>
-          </li>
-        </ul>
+        <ul class="shots" id="projects-grid"></ul>
       </div>
     </section>
 
@@ -628,7 +593,12 @@
         <div class="mat-toolbar">
           <div class="mat-search-wrap">
             <label for="mat-search" class="sr">ابحث عن مادة</label>
-            <input id="mat-search" type="search" placeholder="ابحث باسم المادة (مثلاً: إسمنت، طابوق، شيش)...">
+            <svg class="mat-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M20 20l-3.5-3.5"/>
+            </svg>
+            <input id="mat-search" type="text" inputmode="search" autocomplete="off" placeholder="ابحث باسم المادة أو القياس (مثلاً: اسمنت، شيش 12، طابوق)...">
+            <button type="button" id="mat-search-clear" class="mat-search-clear" hidden aria-label="مسح البحث">×</button>
           </div>
           <div id="mat-cats" class="mat-cats" role="group" aria-label="تصفية حسب التصنيف"></div>
         </div>
@@ -664,8 +634,22 @@
           </ul>
         </div>
 
-        <div class="why-logo rv">
-          <img src="assets/logo.jpg" alt="الشعار الرسمي لشركة النمر البصري للمقاولات والعقار THE TIGER" width="372" height="372" loading="lazy">
+        <div class="why-aside rv">
+          <div class="why-card">
+            <svg class="why-emblem" viewBox="0 0 80 80" aria-hidden="true">
+              <polygon points="40,8 70,24 70,56 40,72 10,56 10,24"/>
+              <path class="g" d="M40 24L60 36V56H20V36Z"/>
+              <path class="g" d="M33 56V44H47V56"/>
+            </svg>
+            <p class="why-card__title">التزام هندسي واضح</p>
+            <p class="why-card__sub">من أول تخطيط على الأرض إلى استلام المفتاح — متابعة منظمة وتنفيذ مطابق للمخطط المعتمد.</p>
+            <div class="why-tags">
+              <span>تصميم</span>
+              <span>بناء</span>
+              <span>إشراف</span>
+              <span>عقار</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -706,7 +690,18 @@
           <h2 id="h-contact" class="rv">تواصل ويانا</h2>
           <p class="rv">املأ التفاصيل بالنموذج واضغط إرسال لحفظ طلبك مباشرة، وسيتواصل معك فريقنا في أقرب وقت.</p>
 
-          <ul class="info">
+          <div class="contact-direct-actions" id="contact-direct-actions" hidden>
+            <a class="btn btn-gold" id="contact-wa-btn" data-whatsapp-cta hidden>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
+              <span>تواصل ويانا</span>
+            </a>
+            <a class="btn btn-line" id="contact-tel-btn" data-phone-cta hidden>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+              <span>اتصال: <bdi data-config-text="phone"></bdi></span>
+            </a>
+          </div>
+
+          <ul class="info" id="contact-info-list" hidden>
             <li data-config-row="phone" hidden>
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
               <span>الهاتف</span>
@@ -789,10 +784,10 @@
   <!-- =====================================================================
        11) الفوتر + زر واتساب العائم
        ===================================================================== -->
-  <footer class="site-footer">
+  <footer class="site-footer" id="site-footer">
     <div class="wrap">
       <div class="foot-brand">
-        <img src="assets/logo.jpg" alt="شعار شركة النمر البصري للمقاولات والعقار THE TIGER" width="200" height="200" loading="lazy">
+        <img src="assets/logo.jpg" alt="شعار شركة النمر البصري للمقاولات والعقار THE TIGER" width="120" height="120" loading="lazy">
         <p>شركة النمر البصري للمقاولات والعقار · <bdi>THE TIGER</bdi></p>
       </div>
 
@@ -800,27 +795,56 @@
         <a href="#services">خدماتنا</a>
         <a href="#package">باقة التصميم</a>
         <a href="#steps">خطوات العمل</a>
-        <a href="#projects">مشاريعنا</a>
+        <a href="#projects" id="footer-projects-link" data-footer-projects hidden>مشاريعنا</a>
         <a href="#materials">تجهيز مواد البناء</a>
         <a href="#why">ليش النمر البصري</a>
         <a href="#faq">أسئلة شائعة</a>
         <a href="#contact">تواصل ويانا</a>
       </nav>
 
-      <ul class="foot-info">
-        <li data-config-row="phone" hidden><strong>الهاتف:</strong> <span dir="ltr" data-config="phone"></span></li>
-        <li data-config-row="whatsapp" hidden><strong>الواتساب:</strong> <span dir="ltr" data-config="whatsapp"></span></li>
-        <li data-config-row="address" hidden><strong>العنوان:</strong> <span data-config="address"></span></li>
-        <li data-config-row="workingHours" hidden><strong>ساعات العمل:</strong> <span data-config="workingHours"></span></li>
-        <li><strong>المدينة:</strong> البصرة، العراق</li>
-        <li id="footer-social-row" hidden><span id="footer-social"></span></li>
-      </ul>
+      <div class="foot-contact-col" id="footer-contact-col" hidden>
+        <ul class="foot-info" id="footer-info-list">
+          <li data-config-row="address" hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pin"/></svg>
+            <div><strong>العنوان:</strong> <span data-config="address"></span></div>
+          </li>
+          <li data-config-row="phone" hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+            <div><strong>الهاتف:</strong> <span dir="ltr" data-config="phone"></span></div>
+          </li>
+          <li data-config-row="whatsapp" hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
+            <div><strong>الواتساب:</strong> <span dir="ltr" data-config="whatsapp"></span></div>
+          </li>
+          <li data-config-row="workingHours" hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>
+            <div><strong>ساعات العمل:</strong> <span data-config="workingHours"></span></div>
+          </li>
+          <li id="footer-social-row" hidden>
+            <div class="foot-social" id="footer-social" aria-label="حسابات التواصل الاجتماعي"></div>
+          </li>
+        </ul>
+        <div class="foot-cta-row" id="footer-cta-row" hidden>
+          <a class="btn btn-navy btn-small" data-whatsapp-cta hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
+            <span>واتساب</span>
+          </a>
+          <a class="btn btn-small foot-tel-btn" data-phone-cta hidden>
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+            <span>اتصال</span>
+          </a>
+        </div>
+      </div>
 
-      <p class="copy">© 2026 شركة النمر البصري للمقاولات والعقار (<bdi>THE TIGER</bdi>). جميع الحقوق محفوظة.</p>
+      <p class="copy">© <bdi dir="ltr">2026</bdi> شركة النمر البصري للمقاولات والعقار (<bdi dir="ltr">THE TIGER</bdi>). جميع الحقوق محفوظة.</p>
     </div>
   </footer>
 
-  <a class="wa-float" href="#contact" data-whatsapp-cta hidden aria-label="تواصل معنا عبر واتساب">
+  <a class="tel-float" data-phone-cta hidden aria-label="اتصال هاتفي مباشر">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-phone"/></svg>
+  </a>
+
+  <a class="wa-float" data-whatsapp-cta hidden aria-label="تواصل معنا عبر واتساب">
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
   </a>
 
@@ -852,6 +876,8 @@
         <button type="button" id="supply-clear-all" class="supply-clear-btn" hidden>تفريغ القائمة</button>
       </div>
       <div id="supply-items-list" class="supply-items"></div>
+      <div id="supply-qty-alert" class="qty-alert" role="alert" hidden></div>
+      <div id="supply-summary-box" class="supply-summary" hidden></div>
 
       <form id="supply-form" class="supply-form" novalidate>
         <h3>بيانات التوصيل والتواصل</h3>
@@ -866,6 +892,10 @@
         <div class="field">
           <label for="s-area">المنطقة</label>
           <input id="s-area" type="text" required placeholder="مثال: البصرة - الجزائر">
+        </div>
+        <div class="field">
+          <label for="s-address">العنوان التفصيلي <span>(اختياري)</span></label>
+          <input id="s-address" type="text" placeholder="أقرب نقطة دالة، الشارع، أو موقع العمل...">
         </div>
         <div class="field">
           <label for="s-note">ملاحظة <span>(اختياري)</span></label>
@@ -893,7 +923,24 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=20261230c"></script>
-  <script src="js/main.js?v=20261230c"></script>
+  <!-- نافذة معرض صور المادة المكبّر -->
+  <div id="mat-gallery-lightbox" class="project-lightbox mat-lightbox" role="dialog" aria-modal="true" aria-labelledby="mat-lb-title" hidden>
+    <div class="project-lightbox__card mat-lightbox__card">
+      <button type="button" id="mat-lb-close" class="supply-close" aria-label="إغلاق المعرض">×</button>
+      <div class="mat-lightbox__stage">
+        <button type="button" id="mat-lb-prev" class="mat-lb-nav mat-lb-nav--prev" aria-label="الصورة السابقة">‹</button>
+        <img id="mat-lb-img" src="" alt="">
+        <button type="button" id="mat-lb-next" class="mat-lb-nav mat-lb-nav--next" aria-label="الصورة التالية">›</button>
+        <span id="mat-lb-counter" class="mat-img-counter">1 / 1</span>
+      </div>
+      <div class="project-lightbox__meta">
+        <h3 id="mat-lb-title"></h3>
+        <div id="mat-lb-thumbs" class="mat-thumbs mat-thumbs--lb"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js?v=20261230s4"></script>
+  <script src="js/main.js?v=20261230s4"></script>
 </body>
 </html>

@@ -96,7 +96,7 @@ db.exec(`
   );
 `);
 
-// ترقية آمنة لجدول الطلبات لإضافة نوع الطلب وقائمة المواد
+// ترقية آمنة لجدول الطلبات لإضافة نوع الطلب وقائمة المواد والعنوان التفصيلي
 const orderCols = db.prepare("PRAGMA table_info(orders)").all().map((c) => c.name);
 if (!orderCols.includes("order_type")) {
   db.exec("ALTER TABLE orders ADD COLUMN order_type TEXT NOT NULL DEFAULT 'service';");
@@ -107,6 +107,82 @@ if (!orderCols.includes("items_json")) {
 if (!orderCols.includes("admin_note")) {
   db.exec("ALTER TABLE orders ADD COLUMN admin_note TEXT NOT NULL DEFAULT '';");
 }
+if (!orderCols.includes("detailed_address")) {
+  db.exec("ALTER TABLE orders ADD COLUMN detailed_address TEXT NOT NULL DEFAULT '';");
+}
+
+// ترقية آمنة لجدول المواد لدعم معرض الصور المتعدد والأنواع والقياسات
+const matCols = db.prepare("PRAGMA table_info(materials)").all().map((c) => c.name);
+if (!matCols.includes("images_json")) {
+  db.exec("ALTER TABLE materials ADD COLUMN images_json TEXT NOT NULL DEFAULT '[]';");
+}
+if (!matCols.includes("variants_json")) {
+  db.exec("ALTER TABLE materials ADD COLUMN variants_json TEXT NOT NULL DEFAULT '[]';");
+}
+
+const DEFAULT_MATERIAL_VARIANTS = {
+  "إسمنت مقاوم": [
+    { label: "مقاوم للأملاح — طن (20 كيس)", unit: "طن", price: "", in_stock: true },
+    { label: "مقاوم للأملاح — كيس (50 كغم)", unit: "كيس", price: "", in_stock: true }
+  ],
+  "إسمنت عادي": [
+    { label: "عادي بورتلاندي — طن (20 كيس)", unit: "طن", price: "", in_stock: true },
+    { label: "عادي بورتلاندي — كيس (50 كغم)", unit: "كيس", price: "", in_stock: true }
+  ],
+  "رمل مغربل": [
+    { label: "ناعم (لبخ وبناء)", unit: "متر مكعب", price: "", in_stock: true },
+    { label: "خشن (صب وخرسانة)", unit: "متر مكعب", price: "", in_stock: true }
+  ],
+  "حصو مكسر": [
+    { label: "تدرج 5–19 ملم (صب)", unit: "متر مكعب", price: "", in_stock: true },
+    { label: "تدرج ناعم 5–14 ملم", unit: "متر مكعب", price: "", in_stock: true }
+  ],
+  "سبيس": [
+    { label: "صنف B (حدل وأساسات)", unit: "متر مكعب", price: "", in_stock: true },
+    { label: "صنف A", unit: "متر مكعب", price: "", in_stock: true }
+  ],
+  "شيش تسليح": [
+    { label: "8 ملم (5/16 إنج)", unit: "طن", price: "", in_stock: true },
+    { label: "10 ملم (3/8 إنج)", unit: "طن", price: "", in_stock: true },
+    { label: "12 ملم (1/2 إنج)", unit: "طن", price: "", in_stock: true },
+    { label: "16 ملم (5/8 إنج)", unit: "طن", price: "", in_stock: true },
+    { label: "20 ملم (3/4 إنج)", unit: "طن", price: "", in_stock: true },
+    { label: "25 ملم (1 إنج)", unit: "طن", price: "", in_stock: true }
+  ],
+  "أتاري": [
+    { label: "15 × 20 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "20 × 20 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "20 × 25 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "20 × 30 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "20 × 40 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "25 × 40 سم (8 ملم)", unit: "قطعة", price: "", in_stock: true }
+  ],
+  "طابوق": [
+    { label: "جمهوري مثقب (24 × 11.5 × 7.5 سم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "مصمت عادي (24 × 11.5 × 7.5 سم)", unit: "قطعة", price: "", in_stock: true },
+    { label: "جيري أبيض", unit: "قطعة", price: "", in_stock: true }
+  ],
+  "بلوك": [
+    { label: "إسمنتي ثقيل 20 × 20 × 40 سم", unit: "قطعة", price: "", in_stock: true },
+    { label: "إسمنتي قواطع 15 × 20 × 40 سم", unit: "قطعة", price: "", in_stock: true },
+    { label: "إسمنتي 10 × 20 × 40 سم", unit: "قطعة", price: "", in_stock: true },
+    { label: "ثرمستون عازل 20 × 25 × 60 سم", unit: "قطعة", price: "", in_stock: true }
+  ],
+  "جص وبورك": [
+    { label: "جص أبيض فني", unit: "كيس", price: "", in_stock: true },
+    { label: "بورك تشطيب ناعم", unit: "كيس", price: "", in_stock: true }
+  ],
+  "كاشي": [
+    { label: "موزاييك 30 × 30 سم", unit: "متر مربع", price: "", in_stock: true },
+    { label: "موزاييك 40 × 40 سم", unit: "متر مربع", price: "", in_stock: true },
+    { label: "شتايكر أسطح 40 × 40 سم", unit: "متر مربع", price: "", in_stock: true }
+  ],
+  "سيراميك": [
+    { label: "أرضيات 60 × 60 سم", unit: "متر مربع", price: "", in_stock: true },
+    { label: "جدران ومطابخ 30 × 60 سم", unit: "متر مربع", price: "", in_stock: true },
+    { label: "بورسلين 60 × 120 سم", unit: "متر مربع", price: "", in_stock: true }
+  ]
+};
 
 function seedInitialData() {
   const serviceCount = db.prepare("SELECT COUNT(*) AS count FROM services").get().count;
@@ -198,7 +274,9 @@ function seedInitialData() {
     promo_badge: "عرض خاص",
     promo_title: "عروض رأس السنة",
     promo_discount: "50%",
-    promo_end_date: "5/1"
+    promo_end_date: "5/1/2027",
+    promo_price_before: "",
+    promo_price_after: ""
   };
 
   const insertSetting = db.prepare(
@@ -207,6 +285,9 @@ function seedInitialData() {
   for (const [key, value] of Object.entries(defaultSettings)) {
     insertSetting.run(key, value);
   }
+
+  // تحديث تاريخ العرض المختصر القديم تلقائياً إلى السنة الكاملة 5/1/2027
+  db.prepare("UPDATE site_settings SET value = '5/1/2027' WHERE key = 'promo_end_date' AND value = '5/1'").run();
 
   // تنظيف أي قيم مؤقتة بصيغة [...] من الإعدادات أو الأسئلة الشائعة
   const cleanPlaceholderKeys = ["phone", "whatsapp", "address", "working_hours"];
@@ -241,7 +322,7 @@ function seedInitialData() {
   const matCount = db.prepare("SELECT COUNT(*) AS count FROM materials").get().count;
   if (matCount === 0) {
     const insertMat = db.prepare(
-      "INSERT INTO materials (name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, '', ?, '', 1, 1, ?, ?)"
+      "INSERT INTO materials (name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, '', ?, '', '[]', ?, 1, 1, ?, ?)"
     );
     const now = new Date().toISOString();
     const initialMaterials = [
@@ -259,8 +340,17 @@ function seedInitialData() {
       { name: "سيراميك", category: "الكاشي والسيراميك", unit: "متر مربع", icon_key: "tile" }
     ];
     initialMaterials.forEach((m, idx) => {
-      insertMat.run(m.name, m.category, m.unit, m.icon_key, idx + 1, now);
+      const variantsJson = JSON.stringify(DEFAULT_MATERIAL_VARIANTS[m.name] || []);
+      insertMat.run(m.name, m.category, m.unit, m.icon_key, variantsJson, idx + 1, now);
     });
+  } else {
+    const existingMats = db.prepare("SELECT id, name, variants_json FROM materials").all();
+    const backfillVariants = db.prepare("UPDATE materials SET variants_json = ? WHERE id = ?");
+    for (const row of existingMats) {
+      if ((!row.variants_json || row.variants_json === "[]") && DEFAULT_MATERIAL_VARIANTS[row.name]) {
+        backfillVariants.run(JSON.stringify(DEFAULT_MATERIAL_VARIANTS[row.name]), row.id);
+      }
+    }
   }
 }
 
@@ -394,35 +484,90 @@ function getProjects() {
     .all();
 }
 
+function mapMaterialRow(row) {
+  if (!row) return null;
+  let images = [];
+  try {
+    const parsed = JSON.parse(row.images_json || "[]");
+    if (Array.isArray(parsed)) {
+      images = parsed.map((u) => String(u || "").trim()).filter(Boolean);
+    }
+  } catch {
+    images = [];
+  }
+  if (!images.length && row.image_url) {
+    images = [row.image_url];
+  }
+
+  let variants = [];
+  try {
+    const parsedV = JSON.parse(row.variants_json || "[]");
+    if (Array.isArray(parsedV)) {
+      variants = parsedV
+        .map((v) => ({
+          label: String(v && v.label ? v.label : "").trim(),
+          unit: String(v && v.unit ? v.unit : "").trim(),
+          price: String(v && v.price !== undefined && v.price !== null ? v.price : "").trim(),
+          in_stock: v && v.in_stock === false ? false : true
+        }))
+        .filter((v) => v.label);
+    }
+  } catch {
+    variants = [];
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    unit: row.unit,
+    price: row.price || "",
+    icon_key: row.icon_key || "cement",
+    image_url: images[0] || row.image_url || "",
+    images,
+    variants,
+    in_stock: row.in_stock,
+    is_visible: row.is_visible,
+    sort_order: row.sort_order,
+    created_at: row.created_at
+  };
+}
+
 function getVisibleMaterials() {
   return db
     .prepare(
-      "SELECT id, name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order FROM materials WHERE is_visible = 1 ORDER BY sort_order ASC, id ASC"
+      "SELECT id, name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order FROM materials WHERE is_visible = 1 ORDER BY sort_order ASC, id ASC"
     )
-    .all();
+    .all()
+    .map(mapMaterialRow);
 }
 
 function getAllMaterials() {
   return db
     .prepare(
-      "SELECT id, name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order, created_at FROM materials ORDER BY sort_order ASC, id DESC"
+      "SELECT id, name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order, created_at FROM materials ORDER BY sort_order ASC, id DESC"
     )
-    .all();
+    .all()
+    .map(mapMaterialRow);
 }
 
 function getMaterialById(id) {
-  return db
+  const row = db
     .prepare(
-      "SELECT id, name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order, created_at FROM materials WHERE id = ?"
+      "SELECT id, name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order, created_at FROM materials WHERE id = ?"
     )
     .get(id);
+  return mapMaterialRow(row);
 }
 
-function addMaterial({ name, category, unit, price, iconKey, imageUrl, inStock, isVisible }) {
+function addMaterial({ name, category, unit, price, iconKey, imageUrl, images, variants, inStock, isVisible }) {
   const createdAt = new Date().toISOString();
+  const imgList = Array.isArray(images) ? images.filter(Boolean) : imageUrl ? [imageUrl] : [];
+  const primaryImg = imgList[0] || imageUrl || "";
+  const varList = Array.isArray(variants) ? variants : [];
   const res = db
     .prepare(
-      "INSERT INTO materials (name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
+      "INSERT INTO materials (name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"
     )
     .run(
       name,
@@ -430,7 +575,9 @@ function addMaterial({ name, category, unit, price, iconKey, imageUrl, inStock, 
       unit,
       price || "",
       iconKey || "cement",
-      imageUrl || "",
+      primaryImg,
+      JSON.stringify(imgList),
+      JSON.stringify(varList),
       inStock ? 1 : 0,
       isVisible ? 1 : 0,
       createdAt
@@ -438,10 +585,13 @@ function addMaterial({ name, category, unit, price, iconKey, imageUrl, inStock, 
   return getMaterialById(Number(res.lastInsertRowid));
 }
 
-function updateMaterial(id, { name, category, unit, price, iconKey, imageUrl, inStock, isVisible }) {
+function updateMaterial(id, { name, category, unit, price, iconKey, imageUrl, images, variants, inStock, isVisible }) {
+  const imgList = Array.isArray(images) ? images.filter(Boolean) : imageUrl ? [imageUrl] : [];
+  const primaryImg = imgList[0] || imageUrl || "";
+  const varList = Array.isArray(variants) ? variants : [];
   const res = db
     .prepare(
-      "UPDATE materials SET name = ?, category = ?, unit = ?, price = ?, icon_key = ?, image_url = ?, in_stock = ?, is_visible = ? WHERE id = ?"
+      "UPDATE materials SET name = ?, category = ?, unit = ?, price = ?, icon_key = ?, image_url = ?, images_json = ?, variants_json = ?, in_stock = ?, is_visible = ? WHERE id = ?"
     )
     .run(
       name,
@@ -449,7 +599,9 @@ function updateMaterial(id, { name, category, unit, price, iconKey, imageUrl, in
       unit,
       price || "",
       iconKey || "cement",
-      imageUrl || "",
+      primaryImg,
+      JSON.stringify(imgList),
+      JSON.stringify(varList),
       inStock ? 1 : 0,
       isVisible ? 1 : 0,
       id
@@ -494,7 +646,9 @@ function getPublicSiteData() {
       badge: raw.promo_badge || "عرض خاص",
       title: raw.promo_title || "عروض رأس السنة",
       discount: raw.promo_discount || "50%",
-      endDate: raw.promo_end_date || "5/1"
+      endDate: raw.promo_end_date || "5/1/2027",
+      priceBefore: raw.promo_price_before || "",
+      priceAfter: raw.promo_price_after || ""
     },
     services: getServices(),
     projects: getProjects(),
@@ -513,15 +667,15 @@ function baghdadDateKey(isoOrDate) {
   return shifted.toISOString().slice(0, 10);
 }
 
-function createOrder({ name, phone, area, service, message, orderType, itemsJson }) {
+function createOrder({ name, phone, area, detailedAddress, service, message, orderType, itemsJson }) {
   const createdAt = new Date().toISOString();
   const type = orderType === "materials" ? "materials" : "service";
   const json = typeof itemsJson === "string" ? itemsJson : JSON.stringify(itemsJson || []);
   const res = db
     .prepare(
-      "INSERT INTO orders (name, phone, area, service, message, status, order_type, items_json, created_at) VALUES (?, ?, ?, ?, ?, 'new', ?, ?, ?)"
+      "INSERT INTO orders (name, phone, area, detailed_address, service, message, status, order_type, items_json, created_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)"
     )
-    .run(name, phone, area, service, message || "", type, json, createdAt);
+    .run(name, phone, area, detailedAddress || "", service, message || "", type, json, createdAt);
   return Number(res.lastInsertRowid);
 }
 
@@ -539,6 +693,7 @@ function mapOrderRow(row) {
     name: row.name,
     phone: row.phone,
     area: row.area,
+    detailed_address: row.detailed_address || "",
     service: row.service,
     message: row.message,
     status: row.status,
@@ -552,7 +707,7 @@ function mapOrderRow(row) {
 function getOrders() {
   return db
     .prepare(
-      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders ORDER BY id DESC"
+      "SELECT id, name, phone, area, detailed_address, service, message, status, order_type, items_json, admin_note, created_at FROM orders ORDER BY id DESC"
     )
     .all()
     .map(mapOrderRow);
@@ -561,7 +716,7 @@ function getOrders() {
 function updateOrderStatus(id, status, adminNote) {
   const existing = db
     .prepare(
-      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
+      "SELECT id, name, phone, area, detailed_address, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
     )
     .get(id);
   if (!existing) return null;
@@ -572,7 +727,7 @@ function updateOrderStatus(id, status, adminNote) {
   db.prepare("UPDATE orders SET status = ?, admin_note = ? WHERE id = ?").run(nextStatus, nextNote, id);
   const row = db
     .prepare(
-      "SELECT id, name, phone, area, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
+      "SELECT id, name, phone, area, detailed_address, service, message, status, order_type, items_json, admin_note, created_at FROM orders WHERE id = ?"
     )
     .get(id);
   return mapOrderRow(row);
@@ -793,16 +948,20 @@ function importBackupData(payload) {
     if (Array.isArray(payload.materials)) {
       db.exec("DELETE FROM materials");
       const insMat = db.prepare(
-        "INSERT INTO materials (name, category, unit, price, icon_key, image_url, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO materials (name, category, unit, price, icon_key, image_url, images_json, variants_json, in_stock, is_visible, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       );
       payload.materials.forEach((m, idx) => {
+        const imgs = Array.isArray(m.images) ? m.images.filter(Boolean) : m.image_url ? [m.image_url] : [];
+        const vars = Array.isArray(m.variants) ? m.variants : [];
         insMat.run(
           String(m.name || "").trim(),
           String(m.category || "").trim(),
           String(m.unit || "").trim(),
           String(m.price || "").trim(),
           String(m.icon_key || "cement").trim(),
-          String(m.image_url || "").trim(),
+          String(imgs[0] || m.image_url || "").trim(),
+          JSON.stringify(imgs),
+          JSON.stringify(vars),
           m.in_stock ? 1 : 0,
           m.is_visible === 0 ? 0 : 1,
           Number(m.sort_order || idx),
@@ -814,7 +973,7 @@ function importBackupData(payload) {
     if (Array.isArray(payload.orders)) {
       db.exec("DELETE FROM orders");
       const insOrder = db.prepare(
-        "INSERT INTO orders (name, phone, area, service, message, status, order_type, items_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO orders (name, phone, area, detailed_address, service, message, status, order_type, items_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       );
       for (const o of payload.orders) {
         const status = ["new", "contacted", "completed"].includes(o.status) ? o.status : "new";
@@ -824,6 +983,7 @@ function importBackupData(payload) {
           String(o.name || "").trim(),
           String(o.phone || "").trim(),
           String(o.area || "").trim(),
+          String(o.detailed_address || "").trim(),
           String(o.service || "").trim(),
           String(o.message || "").trim(),
           status,
