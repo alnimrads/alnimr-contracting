@@ -7,3 +7,5 @@ storage
 uploads/projects/*
 node_modules
 README.md
+
+.vercel

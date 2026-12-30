@@ -1,12 +1,18 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { DatabaseSync } = require("node:sqlite");
 
 const ROOT_DIR = __dirname;
-const STORAGE_ROOT = process.env.STORAGE_DIR ? path.resolve(process.env.STORAGE_DIR) : ROOT_DIR;
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const STORAGE_ROOT = process.env.STORAGE_DIR
+  ? path.resolve(process.env.STORAGE_DIR)
+  : IS_VERCEL
+    ? path.join(os.tmpdir(), "alnimr-contracting")
+    : ROOT_DIR;
 const DATA_DIR = path.join(STORAGE_ROOT, "data");
 const UPLOADS_DIR = path.join(STORAGE_ROOT, "uploads", "projects");
 const UPLOADS_MATERIALS_DIR = path.join(STORAGE_ROOT, "uploads", "materials");
@@ -289,6 +295,10 @@ const FIXED_EMAIL_HASH =
   "scrypt:e752187641d65770f39c0c5ed578cc9e:691c74a1742b75eeb312549407cfcb536e686f5826fcf253ec52642da844e8a41d4b11cba6ecaecbbfece2e5e9793a762a9eded2675f7720dc5b27bd5d74838c";
 const FIXED_PASSWORD_HASH =
   "scrypt:579fc748ad77d32db48bbfb2eb38d6b7:866d1f5af82eb10f861d8c083fb42285daa0d7e84b88ccc7de07e29dabc8cc5c292f1a3d4beafd8eb6c2347730d8f847a26519a69b315f8ba77184cf5609e33e";
+const SESSION_SECRET = crypto
+  .createHash("sha256")
+  .update(`alnimr-session-v1:${FIXED_EMAIL_HASH}:${FIXED_PASSWORD_HASH}`)
+  .digest();
 
 function isAdminConfigured() {
   return true;
@@ -310,20 +320,30 @@ function updateAdminPassword() {
 }
 
 function createSession() {
-  const now = Date.now();
-  db.prepare("DELETE FROM admin_sessions WHERE expires_at <= ?").run(new Date(now).toISOString());
-  const rawToken = crypto.randomBytes(32).toString("hex");
-  const tokenHash = hashToken(rawToken);
-  const createdAt = new Date(now).toISOString();
-  const expiresAt = new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString();
-  db.prepare(
-    "INSERT INTO admin_sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)"
-  ).run(tokenHash, createdAt, expiresAt);
-  return rawToken;
+  const expiresAtMs = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const nonce = crypto.randomBytes(16).toString("hex");
+  const payload = `v1.${expiresAtMs}.${nonce}`;
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+  return `${payload}.${sig}`;
 }
 
 function validateSession(rawToken) {
   if (!rawToken || typeof rawToken !== "string") return false;
+  if (rawToken.startsWith("v1.")) {
+    const parts = rawToken.split(".");
+    if (parts.length !== 4 || parts[0] !== "v1") return false;
+    const [, expiresStr, nonce, sigHex] = parts;
+    const expiresAtMs = Number(expiresStr);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) return false;
+    if (!/^[0-9a-f]{32}$/i.test(nonce) || !/^[0-9a-f]{64}$/i.test(sigHex)) return false;
+    const payload = `v1.${expiresStr}.${nonce}`;
+    const expectedHex = crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+    const sigBuf = Buffer.from(sigHex, "hex");
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    if (sigBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expectedBuf);
+  }
+
   const tokenHash = hashToken(rawToken);
   const row = db
     .prepare("SELECT token_hash, expires_at FROM admin_sessions WHERE token_hash = ?")
@@ -337,7 +357,7 @@ function validateSession(rawToken) {
 }
 
 function deleteSession(rawToken) {
-  if (!rawToken || typeof rawToken !== "string") return;
+  if (!rawToken || typeof rawToken !== "string" || rawToken.startsWith("v1.")) return;
   const tokenHash = hashToken(rawToken);
   db.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").run(tokenHash);
 }

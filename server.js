@@ -9,9 +9,10 @@ const db = require("./db");
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = __dirname;
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const COOKIE_NAME = "alnimr_admin_session";
-const MAX_JSON_BYTES = 2 * 1024 * 1024;
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_JSON_BYTES = 4 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = IS_VERCEL ? 3 * 1024 * 1024 : 8 * 1024 * 1024;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -248,6 +249,14 @@ function detectImageExtension(buf) {
   return null;
 }
 
+function sanitizeImageUrl(raw) {
+  const s = String(raw || "").trim();
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length <= 4200000) {
+    return s;
+  }
+  return s.slice(0, 300);
+}
+
 function removeUploadedImageIfLocal(imageUrl) {
   if (typeof imageUrl !== "string") return;
   let baseDir = null;
@@ -330,10 +339,12 @@ const BLOCKED_EXACT = new Set([
   "/render.yaml",
   "/fly.toml",
   "/railway.json",
+  "/vercel.json",
+  "/api/index.js",
   "/README.md"
 ]);
 
-const server = http.createServer(async (req, res) => {
+async function requestHandler(req, res) {
   try {
     const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const pathname = decodeURIComponent(reqUrl.pathname);
@@ -609,6 +620,11 @@ const server = http.createServer(async (req, res) => {
             error: "صيغة الصورة غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP."
           });
         }
+        if (IS_VERCEL) {
+          const mime = MIME_TYPES[ext] || "image/jpeg";
+          const dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+          return sendJson(req, res, 201, { ok: true, imageUrl: dataUrl });
+        }
         const folder = reqUrl.searchParams.get("folder") === "materials" ? "materials" : "projects";
         const targetDir = folder === "materials" ? db.UPLOADS_MATERIALS_DIR : db.UPLOADS_DIR;
         const fileName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
@@ -624,7 +640,7 @@ const server = http.createServer(async (req, res) => {
         const unit = String(body.unit || "").trim().slice(0, 60);
         const price = String(body.price || "").trim().slice(0, 80);
         const iconKey = String(body.iconKey || "cement").trim().slice(0, 40);
-        const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+        const imageUrl = sanitizeImageUrl(body.imageUrl);
         const inStock = body.inStock !== false;
         const isVisible = body.isVisible !== false;
 
@@ -658,7 +674,7 @@ const server = http.createServer(async (req, res) => {
           const unit = String(body.unit || "").trim().slice(0, 60);
           const price = String(body.price || "").trim().slice(0, 80);
           const iconKey = String(body.iconKey || existing.icon_key || "cement").trim().slice(0, 40);
-          const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+          const imageUrl = sanitizeImageUrl(body.imageUrl);
           const inStock = body.inStock !== false;
           const isVisible = body.isVisible !== false;
 
@@ -708,7 +724,7 @@ const server = http.createServer(async (req, res) => {
         const title = String(body.title || "").trim().slice(0, 140);
         const area = String(body.area || "").trim().slice(0, 140);
         const description = String(body.description || "").trim().slice(0, 400);
-        const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+        const imageUrl = sanitizeImageUrl(body.imageUrl);
 
         if (!title || !area) {
           return sendJson(req, res, 400, { error: "يرجى كتابة اسم المشروع والمنطقة." });
@@ -729,7 +745,7 @@ const server = http.createServer(async (req, res) => {
           const title = String(body.title || "").trim().slice(0, 140);
           const area = String(body.area || "").trim().slice(0, 140);
           const description = String(body.description || "").trim().slice(0, 400);
-          const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+          const imageUrl = sanitizeImageUrl(body.imageUrl);
 
           if (!title || !area) {
             return sendJson(req, res, 400, { error: "يرجى كتابة اسم المشروع والمنطقة." });
@@ -874,7 +890,8 @@ const server = http.createServer(async (req, res) => {
     return serveStaticFile(req, res, fullPath, cacheHeader);
   } catch (err) {
     if (err && err.message === "PAYLOAD_TOO_LARGE") {
-      return sendJson(req, res, 413, { error: "حجم الملف أكبر من الحد المسموح (8 ميجابايت)." });
+      const limitMb = IS_VERCEL ? "3 ميجابايت" : "8 ميجابايت";
+      return sendJson(req, res, 413, { error: `حجم الملف أكبر من الحد المسموح (${limitMb}).` });
     }
     if (err && err.message === "INVALID_JSON") {
       return sendJson(req, res, 400, { error: "تنسيق البيانات المرسلة غير صالح." });
@@ -885,8 +902,13 @@ const server = http.createServer(async (req, res) => {
     console.error("Server error:", err);
     return sendJson(req, res, 500, { error: "حدث خطأ غير متوقع في الخادم." });
   }
-});
+}
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Alnimr Contracting site & admin running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  const server = http.createServer(requestHandler);
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`Alnimr Contracting site & admin running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = requestHandler;
