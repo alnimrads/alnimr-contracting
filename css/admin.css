@@ -784,3 +784,108 @@ textarea {
     align-items: start;
   }
 }
+
+/* ---------- أنماط إدارة المواد وطلبات التجهيز ---------- */
+.order-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.order-type-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.order-type-badge--materials {
+  background: var(--navy-900);
+  color: var(--gold-400);
+}
+
+.order-type-badge--service {
+  background: var(--bg);
+  color: var(--navy-900);
+  border: 1px solid var(--border);
+}
+
+.order-items-box {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.order-items-box ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-materials-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-mat-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  background: #fcfdff;
+}
+
+.admin-mat-item img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.admin-mat-item h3 {
+  margin: 0 0 2px;
+  font-size: 0.98rem;
+  color: var(--navy-900);
+}
+
+.admin-mat-item p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.mat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mat-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.mat-pill--hidden {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: #fecdca;
+}
+
+@media (min-width: 640px) {
+  .toolbar-filters {
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  }
+  .admin-materials-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

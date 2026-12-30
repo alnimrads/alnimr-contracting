@@ -5,6 +5,7 @@
     stats: null,
     orders: [],
     projects: [],
+    materials: [],
     services: [],
     faqs: [],
     promo: null,
@@ -59,7 +60,7 @@
     return data;
   }
 
-  function normalizeCustomerWhatsApp(phone, customerName, serviceName) {
+  function normalizeCustomerWhatsApp(phone, customerName, serviceName, items) {
     var digits = String(phone || "").replace(/\D/g, "");
     if (digits.length === 11 && digits.indexOf("07") === 0) {
       digits = "964" + digits.slice(1);
@@ -72,6 +73,15 @@
       "، معك شركة النمر البصري للمقاولات والعقار (THE TIGER) بخصوص طلبك (" +
       (serviceName || "الاستشارة") +
       ").";
+    if (Array.isArray(items) && items.length) {
+      msg +=
+        "\nقائمة المواد:\n" +
+        items
+          .map(function (it, idx) {
+            return idx + 1 + ". " + it.name + " (" + it.quantity + " " + it.unit + ")";
+          })
+          .join("\n");
+    }
     var encoded = encodeURIComponent(msg);
     if (digits.length >= 8) {
       return "https://wa.me/" + digits + "?text=" + encoded;
@@ -173,14 +183,20 @@
   function renderOrders() {
     var container = document.getElementById("orders-container");
     var query = (document.getElementById("order-search").value || "").trim().toLowerCase();
+    var typeFilter = (document.getElementById("order-type-filter")?.value || "all");
     var statusFilter = document.getElementById("order-status-filter").value;
     var serviceFilter = document.getElementById("order-service-filter").value;
 
     var filtered = (state.orders || []).filter(function (o) {
+      var oType = o.order_type === "materials" ? "materials" : "service";
+      if (typeFilter !== "all" && oType !== typeFilter) return false;
       if (statusFilter !== "all" && o.status !== statusFilter) return false;
       if (serviceFilter !== "all" && o.service !== serviceFilter) return false;
       if (query) {
-        var hay = (o.name + " " + o.phone + " " + o.area + " " + o.service + " " + o.message).toLowerCase();
+        var itemsText = Array.isArray(o.items)
+          ? o.items.map(function (it) { return it.name; }).join(" ")
+          : "";
+        var hay = (o.name + " " + o.phone + " " + o.area + " " + o.service + " " + o.message + " " + itemsText).toLowerCase();
         if (hay.indexOf(query) === -1) return false;
       }
       return true;
@@ -193,10 +209,37 @@
 
     container.innerHTML = filtered
       .map(function (o) {
-        var waHref = normalizeCustomerWhatsApp(o.phone, o.name, o.service);
+        var isMaterials = o.order_type === "materials";
+        var waHref = normalizeCustomerWhatsApp(o.phone, o.name, o.service, o.items);
         var msgHtml = o.message
           ? "<div><strong>الرسالة:</strong> " + escapeHtml(o.message) + "</div>"
           : "";
+        var itemsHtml =
+          isMaterials && Array.isArray(o.items) && o.items.length
+            ? '<div class="order-items-box"><strong>قائمة المواد والكميات:</strong><ul>' +
+              o.items
+                .map(function (it) {
+                  var priceNote = it.price ? " — " + escapeHtml(it.price) : "";
+                  return (
+                    "<li>" +
+                    escapeHtml(it.name) +
+                    ": <strong>" +
+                    escapeHtml(it.quantity) +
+                    " " +
+                    escapeHtml(it.unit) +
+                    "</strong>" +
+                    priceNote +
+                    "</li>"
+                  );
+                })
+                .join("") +
+              "</ul></div>"
+            : "";
+
+        var typeBadge = isMaterials
+          ? '<span class="order-type-badge order-type-badge--materials">طلب تجهيز مواد</span>'
+          : '<span class="order-type-badge order-type-badge--service">طلب خدمة</span>';
+
         return (
           '<article class="order-card" data-order-id="' +
           o.id +
@@ -205,11 +248,14 @@
           "<strong>" +
           escapeHtml(o.name) +
           "</strong>" +
+          '<div class="order-badges">' +
+          typeBadge +
           '<span class="status-badge status-badge--' +
           escapeHtml(o.status) +
           '">' +
           statusLabelAr(o.status) +
           "</span>" +
+          "</div>" +
           "</div>" +
           '<div class="order-meta">' +
           '<div><strong>الهاتف:</strong> <span dir="ltr">' +
@@ -220,6 +266,7 @@
           "<div><strong>الخدمة:</strong> " +
           escapeHtml(o.service) +
           "</div>" +
+          itemsHtml +
           msgHtml +
           "<div><strong>التاريخ:</strong> " +
           escapeHtml(formatDateBaghdad(o.created_at)) +
@@ -368,11 +415,85 @@
     renderReadinessBanner();
   }
 
+  function renderMaterials() {
+    var list = document.getElementById("admin-materials-list");
+    if (!list) return;
+    var q = (document.getElementById("admin-mat-search")?.value || "").trim().toLowerCase();
+    var filtered = (state.materials || []).filter(function (m) {
+      if (!q) return true;
+      return (m.name + " " + m.category + " " + m.unit).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty-state">لا توجد مواد مطابقة.</div>';
+      return;
+    }
+    list.innerHTML = filtered
+      .map(function (m) {
+        var imgHtml = m.image_url
+          ? '<img src="' + escapeHtml(m.image_url) + '" alt="' + escapeHtml(m.name) + '">'
+          : "";
+        var priceText = String(m.price || "").trim() ? escapeHtml(m.price) : "اسأل عن السعر";
+        var inStock = m.in_stock !== 0;
+        var isVisible = m.is_visible !== 0;
+        return (
+          '<article class="admin-mat-item">' +
+          imgHtml +
+          "<div>" +
+          "<h3>" +
+          escapeHtml(m.name) +
+          "</h3>" +
+          "<p>" +
+          escapeHtml(m.category) +
+          " · الوحدة: " +
+          escapeHtml(m.unit) +
+          " · السعر: " +
+          priceText +
+          "</p>" +
+          "</div>" +
+          '<div class="mat-pills">' +
+          '<span class="mat-pill">' +
+          (inStock ? "متوفر" : "غير متوفر") +
+          "</span>" +
+          '<span class="mat-pill' +
+          (isVisible ? "" : " mat-pill--hidden") +
+          '">' +
+          (isVisible ? "ظاهر بالموقع" : "مخفي") +
+          "</span>" +
+          "</div>" +
+          '<div class="form-actions">' +
+          '<button type="button" class="btn btn-outline btn-sm mat-toggle-visible-btn" data-id="' +
+          m.id +
+          '" data-next="' +
+          (isVisible ? "0" : "1") +
+          '">' +
+          (isVisible ? "إخفاء" : "إظهار") +
+          "</button>" +
+          '<button type="button" class="btn btn-outline btn-sm mat-toggle-stock-btn" data-id="' +
+          m.id +
+          '" data-next="' +
+          (inStock ? "0" : "1") +
+          '">' +
+          (inStock ? "تعيين غير متوفر" : "تعيين متوفر") +
+          "</button>" +
+          '<button type="button" class="btn btn-outline btn-sm mat-edit-btn" data-id="' +
+          m.id +
+          '">تعديل</button>' +
+          '<button type="button" class="btn btn-danger btn-sm mat-delete-btn" data-id="' +
+          m.id +
+          '">حذف</button>' +
+          "</div>" +
+          "</article>"
+        );
+      })
+      .join("");
+  }
+
   async function loadDashboard() {
     var data = await apiJson("/api/admin/bootstrap");
     state.stats = data.stats;
     state.orders = data.orders;
     state.projects = data.projects;
+    state.materials = data.materials || [];
     state.services = data.services;
     state.faqs = data.faqs;
     state.promo = data.promo;
@@ -382,6 +503,7 @@
     renderOrderServiceFilter();
     renderOrders();
     renderProjects();
+    renderMaterials();
     renderContentForms();
     renderSettingsForm();
     showScreen("admin");
@@ -463,10 +585,191 @@
   });
 
   // فلاتر الطلبات
-  ["order-search", "order-status-filter", "order-service-filter"].forEach(function (id) {
-    document.getElementById(id).addEventListener("input", renderOrders);
-    document.getElementById(id).addEventListener("change", renderOrders);
+  ["order-search", "order-type-filter", "order-status-filter", "order-service-filter"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", renderOrders);
+    el.addEventListener("change", renderOrders);
   });
+
+  // إدارة مواد البناء (إضافة، تعديل، رفع صورة، إخفاء/إظهار، حذف)
+  function setMaterialPreview(url) {
+    var wrap = document.getElementById("mat-preview-wrap");
+    var img = document.getElementById("mat-preview-img");
+    document.getElementById("mat-image-url").value = url || "";
+    if (url) {
+      img.src = url;
+      wrap.hidden = false;
+    } else {
+      img.src = "";
+      wrap.hidden = true;
+    }
+  }
+
+  function resetMaterialForm() {
+    document.getElementById("mat-id").value = "";
+    document.getElementById("mat-name").value = "";
+    document.getElementById("mat-category").value = "";
+    document.getElementById("mat-unit").value = "";
+    document.getElementById("mat-price").value = "";
+    document.getElementById("mat-stock").value = "1";
+    document.getElementById("mat-visible").checked = true;
+    document.getElementById("mat-image-input").value = "";
+    document.getElementById("mat-form-title").textContent = "إضافة مادة جديدة";
+    document.getElementById("mat-cancel-edit").hidden = true;
+    setMaterialPreview("");
+  }
+
+  var matSearchAdmin = document.getElementById("admin-mat-search");
+  if (matSearchAdmin) {
+    matSearchAdmin.addEventListener("input", renderMaterials);
+  }
+
+  var matImgInput = document.getElementById("mat-image-input");
+  if (matImgInput) {
+    matImgInput.addEventListener("change", async function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        var res = await fetch("/api/admin/upload?folder=materials", {
+          method: "POST",
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+          body: file
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || "فشل رفع صورة المادة.");
+        setMaterialPreview(data.imageUrl);
+        showToast("تم رفع صورة المادة بنجاح.");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+
+  var matClearImg = document.getElementById("mat-clear-img");
+  if (matClearImg) {
+    matClearImg.addEventListener("click", function () {
+      document.getElementById("mat-image-input").value = "";
+      setMaterialPreview("");
+    });
+  }
+
+  var matCancelEdit = document.getElementById("mat-cancel-edit");
+  if (matCancelEdit) {
+    matCancelEdit.addEventListener("click", resetMaterialForm);
+  }
+
+  var matForm = document.getElementById("material-form");
+  if (matForm) {
+    matForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var id = document.getElementById("mat-id").value;
+      var payload = {
+        name: document.getElementById("mat-name").value.trim(),
+        category: document.getElementById("mat-category").value.trim(),
+        unit: document.getElementById("mat-unit").value.trim(),
+        price: document.getElementById("mat-price").value.trim(),
+        inStock: document.getElementById("mat-stock").value === "1",
+        isVisible: document.getElementById("mat-visible").checked,
+        imageUrl: document.getElementById("mat-image-url").value.trim()
+      };
+      try {
+        var res = id
+          ? await apiJson("/api/admin/materials/" + id, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            })
+          : await apiJson("/api/admin/materials", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+        state.materials = res.materials;
+        renderMaterials();
+        resetMaterialForm();
+        showToast(id ? "تم تحديث المادة وانعكست بالموقع." : "تمت إضافة المادة وانعكست بالموقع.");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+  }
+
+  var matListAdmin = document.getElementById("admin-materials-list");
+  if (matListAdmin) {
+    matListAdmin.addEventListener("click", async function (e) {
+      var visBtn = e.target.closest(".mat-toggle-visible-btn");
+      if (visBtn) {
+        var vId = visBtn.getAttribute("data-id");
+        var nextVis = visBtn.getAttribute("data-next") === "1";
+        try {
+          var vRes = await apiJson("/api/admin/materials/" + vId, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isVisible: nextVis })
+          });
+          state.materials = vRes.materials;
+          renderMaterials();
+          showToast(nextVis ? "تم إظهار المادة بالموقع." : "تم إخفاء المادة من الموقع.");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
+
+      var stkBtn = e.target.closest(".mat-toggle-stock-btn");
+      if (stkBtn) {
+        var sId = stkBtn.getAttribute("data-id");
+        var nextStk = stkBtn.getAttribute("data-next") === "1";
+        try {
+          var sRes = await apiJson("/api/admin/materials/" + sId, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ inStock: nextStk })
+          });
+          state.materials = sRes.materials;
+          renderMaterials();
+          showToast(nextStk ? "تم تعيين المادة متوفرة." : "تم تعيين المادة غير متوفرة.");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
+
+      var editBtn = e.target.closest(".mat-edit-btn");
+      if (editBtn) {
+        var mId = Number(editBtn.getAttribute("data-id"));
+        var m = state.materials.find(function (item) {
+          return item.id === mId;
+        });
+        if (!m) return;
+        document.getElementById("mat-id").value = m.id;
+        document.getElementById("mat-name").value = m.name;
+        document.getElementById("mat-category").value = m.category;
+        document.getElementById("mat-unit").value = m.unit;
+        document.getElementById("mat-price").value = m.price || "";
+        document.getElementById("mat-stock").value = m.in_stock !== 0 ? "1" : "0";
+        document.getElementById("mat-visible").checked = m.is_visible !== 0;
+        setMaterialPreview(m.image_url || "");
+        document.getElementById("mat-form-title").textContent = "تعديل المادة";
+        document.getElementById("mat-cancel-edit").hidden = false;
+        return;
+      }
+
+      var delBtn = e.target.closest(".mat-delete-btn");
+      if (delBtn) {
+        var dId = delBtn.getAttribute("data-id");
+        try {
+          var dRes = await apiJson("/api/admin/materials/" + dId, { method: "DELETE" });
+          state.materials = dRes.materials;
+          renderMaterials();
+          showToast("تم حذف المادة.");
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+    });
+  }
 
   // تغيير حالة الطلب أو حذفه
   document.getElementById("orders-container").addEventListener("change", async function (e) {

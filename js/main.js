@@ -304,6 +304,468 @@
     renderServices(data.services, data.promo);
     renderProjects(data.projects);
     renderFaqs(data.faqs);
+    if (Array.isArray(data.materials)) {
+      initMaterialsCatalog(data.materials);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // قسم تجهيز مواد البناء + قائمة التجهيز (Cart)
+  // -------------------------------------------------------------------------
+  var MATERIAL_ICONS = {
+    cement:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="16" y="12" width="32" height="40" rx="3"/><path class="g" d="M22 24h20M22 34h20M26 42h12"/></svg>',
+    aggregate:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 48L24 20l10 14 8-10 12 24Z"/><path class="g" d="M18 48l10-12 8 6 10-8"/></svg>',
+    rebar:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50L50 14M20 52L54 18M10 46L44 12"/><path class="g" d="M24 30l10 10M34 20l10 10"/></svg>',
+    stirrup:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="18" y="18" width="28" height="28" rx="2"/><path class="g" d="M18 18l8-6M46 18l6 6"/></svg>',
+    brick:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="18" width="44" height="14"/><rect x="10" y="34" width="20" height="14"/><rect x="34" y="34" width="20" height="14"/><circle class="g" cx="22" cy="25" r="2"/><circle class="g" cx="32" cy="25" r="2"/><circle class="g" cx="42" cy="25" r="2"/></svg>',
+    block:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="16" width="44" height="32"/><rect class="g" x="17" y="23" width="11" height="18"/><rect class="g" x="36" y="23" width="11" height="18"/></svg>',
+    plaster:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 14h28l4 36H14Z"/><path class="g" d="M22 28h20M22 36h14"/></svg>',
+    tile:
+      '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="12" width="40" height="40"/><path class="g" d="M32 12v40M12 32h40"/></svg>'
+  };
+
+  var materialsState = {
+    all: [],
+    category: "الكل",
+    query: "",
+    cart: []
+  };
+
+  function loadCart() {
+    try {
+      var raw = window.localStorage.getItem("alnimr_supply_cart");
+      var parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) materialsState.cart = parsed;
+    } catch {
+      materialsState.cart = [];
+    }
+  }
+
+  function saveCart() {
+    try {
+      window.localStorage.setItem("alnimr_supply_cart", JSON.stringify(materialsState.cart));
+    } catch {
+      // تجاهل خطأ التخزين المحلي
+    }
+  }
+
+  function updateCartBadges() {
+    var count = materialsState.cart.length;
+    var inlineCount = document.getElementById("inline-cart-count");
+    var fabCount = document.getElementById("fab-cart-count");
+    if (inlineCount) inlineCount.textContent = String(count);
+    if (fabCount) fabCount.textContent = String(count);
+  }
+
+  function renderSupplyDrawerItems() {
+    var listEl = document.getElementById("supply-items-list");
+    if (!listEl) return;
+    if (!materialsState.cart.length) {
+      listEl.innerHTML =
+        '<div class="mat-empty">قائمة التجهيز فارغة حالياً. اختر المواد وأضفها من قسم تجهيز مواد البناء.</div>';
+      return;
+    }
+
+    listEl.innerHTML = materialsState.cart
+      .map(function (item, idx) {
+        var priceText = item.price ? escapeHtml(item.price) : "اسأل عن السعر";
+        return (
+          '<div class="supply-item" data-cart-index="' +
+          idx +
+          '">' +
+          '<div class="supply-item__top">' +
+          "<strong>" +
+          escapeHtml(item.name) +
+          "</strong>" +
+          '<button type="button" class="supply-item__remove" data-cart-remove="' +
+          idx +
+          '">حذف</button>' +
+          "</div>" +
+          '<div class="supply-item__bottom">' +
+          '<span>الوحدة: ' +
+          escapeHtml(item.unit) +
+          " · " +
+          priceText +
+          "</span>" +
+          '<div class="qty-stepper">' +
+          '<button type="button" data-cart-dec="' +
+          idx +
+          '" aria-label="إنقاص الكمية">−</button>' +
+          '<input type="number" min="1" value="' +
+          item.quantity +
+          '" data-cart-qty="' +
+          idx +
+          '" aria-label="الكمية">' +
+          '<button type="button" data-cart-inc="' +
+          idx +
+          '" aria-label="زيادة الكمية">+</button>' +
+          "</div>" +
+          "</div>" +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function renderMaterialCategories() {
+    var catsEl = document.getElementById("mat-cats");
+    if (!catsEl) return;
+    var seen = new Set(["الكل"]);
+    materialsState.all.forEach(function (m) {
+      if (m.category) seen.add(m.category);
+    });
+    catsEl.innerHTML = Array.from(seen)
+      .map(function (cat) {
+        var active = materialsState.category === cat ? " is-active" : "";
+        return (
+          '<button type="button" class="mat-cat-btn' +
+          active +
+          '" data-mat-cat="' +
+          escapeHtml(cat) +
+          '">' +
+          escapeHtml(cat) +
+          "</button>"
+        );
+      })
+      .join("");
+  }
+
+  function renderMaterialsGrid() {
+    var grid = document.getElementById("materials-grid");
+    if (!grid) return;
+
+    var q = materialsState.query.trim().toLowerCase();
+    var filtered = materialsState.all.filter(function (m) {
+      if (materialsState.category !== "الكل" && m.category !== materialsState.category) return false;
+      if (q && (m.name + " " + m.category).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = '<li class="mat-empty">لا توجد مواد مطابقة للبحث أو التصنيف المحدد.</li>';
+      return;
+    }
+
+    grid.innerHTML = filtered
+      .map(function (m) {
+        var media = m.image_url
+          ? '<img src="' + escapeHtml(m.image_url) + '" alt="' + escapeHtml(m.name) + '" loading="lazy">'
+          : MATERIAL_ICONS[m.icon_key] || MATERIAL_ICONS.cement;
+        var inStock = m.in_stock !== 0;
+        var stockBadge = inStock
+          ? '<span class="mat-stock mat-stock--in">متوفر</span>'
+          : '<span class="mat-stock mat-stock--out">غير متوفر</span>';
+        var priceLabel = String(m.price || "").trim() ? escapeHtml(m.price) : "اسأل عن السعر";
+
+        return (
+          '<li class="mat-card" data-material-id="' +
+          m.id +
+          '">' +
+          '<div class="mat-media">' +
+          media +
+          stockBadge +
+          "</div>" +
+          '<div class="mat-body">' +
+          '<span class="mat-cat-tag">' +
+          escapeHtml(m.category) +
+          "</span>" +
+          "<h3>" +
+          escapeHtml(m.name) +
+          "</h3>" +
+          '<div class="mat-meta">' +
+          "<span>الوحدة: <strong>" +
+          escapeHtml(m.unit) +
+          "</strong></span>" +
+          '<span class="mat-price">' +
+          priceLabel +
+          "</span>" +
+          "</div>" +
+          '<div class="mat-controls">' +
+          '<div class="qty-stepper">' +
+          '<button type="button" class="mat-qty-dec" aria-label="إنقاص الكمية">−</button>' +
+          '<input type="number" class="mat-qty-input" min="1" value="1" aria-label="الكمية">' +
+          '<button type="button" class="mat-qty-inc" aria-label="زيادة الكمية">+</button>' +
+          "</div>" +
+          '<button type="button" class="btn btn-navy mat-add-btn" data-add-material="' +
+          m.id +
+          '"' +
+          (inStock ? "" : " disabled") +
+          ">" +
+          (inStock ? "أضف لقائمة التجهيز" : "غير متوفر حالياً") +
+          "</button>" +
+          "</div>" +
+          "</div>" +
+          "</li>"
+        );
+      })
+      .join("");
+  }
+
+  function initMaterialsCatalog(materials) {
+    materialsState.all = Array.isArray(materials) ? materials : [];
+    loadCart();
+    renderMaterialCategories();
+    renderMaterialsGrid();
+    updateCartBadges();
+    renderSupplyDrawerItems();
+
+    var searchEl = document.getElementById("mat-search");
+    if (searchEl && !searchEl.dataset.bound) {
+      searchEl.dataset.bound = "1";
+      searchEl.addEventListener("input", function () {
+        materialsState.query = searchEl.value || "";
+        renderMaterialsGrid();
+      });
+    }
+
+    var catsEl = document.getElementById("mat-cats");
+    if (catsEl && !catsEl.dataset.bound) {
+      catsEl.dataset.bound = "1";
+      catsEl.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-mat-cat]");
+        if (!btn) return;
+        materialsState.category = btn.getAttribute("data-mat-cat") || "الكل";
+        renderMaterialCategories();
+        renderMaterialsGrid();
+      });
+    }
+
+    var grid = document.getElementById("materials-grid");
+    if (grid && !grid.dataset.bound) {
+      grid.dataset.bound = "1";
+      grid.addEventListener("click", function (e) {
+        var card = e.target.closest(".mat-card");
+        if (!card) return;
+        var qtyInput = card.querySelector(".mat-qty-input");
+
+        if (e.target.closest(".mat-qty-inc") && qtyInput) {
+          qtyInput.value = String((Number(qtyInput.value) || 1) + 1);
+          return;
+        }
+        if (e.target.closest(".mat-qty-dec") && qtyInput) {
+          qtyInput.value = String(Math.max(1, (Number(qtyInput.value) || 1) - 1));
+          return;
+        }
+
+        var addBtn = e.target.closest("[data-add-material]");
+        if (addBtn) {
+          var id = Number(addBtn.getAttribute("data-add-material"));
+          var mat = materialsState.all.find(function (m) {
+            return m.id === id;
+          });
+          if (!mat) return;
+          var qty = Math.max(1, Number(qtyInput?.value) || 1);
+          var existing = materialsState.cart.find(function (c) {
+            return c.id === id;
+          });
+          if (existing) {
+            existing.quantity += qty;
+          } else {
+            materialsState.cart.push({
+              id: mat.id,
+              name: mat.name,
+              unit: mat.unit,
+              price: mat.price || "",
+              quantity: qty
+            });
+          }
+          saveCart();
+          updateCartBadges();
+          renderSupplyDrawerItems();
+
+          var prevText = addBtn.textContent;
+          addBtn.textContent = "تمت الإضافة ✓";
+          window.setTimeout(function () {
+            addBtn.textContent = prevText;
+          }, 900);
+        }
+      });
+    }
+
+    var drawer = document.getElementById("supply-drawer");
+    var backdrop = document.getElementById("supply-backdrop");
+    function setDrawerOpen(open) {
+      if (!drawer || !backdrop) return;
+      drawer.hidden = !open;
+      backdrop.hidden = !open;
+      if (open) {
+        renderSupplyDrawerItems();
+      }
+    }
+
+    ["supply-fab", "open-supply-inline"].forEach(function (btnId) {
+      var btn = document.getElementById(btnId);
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", function () {
+          setDrawerOpen(true);
+        });
+      }
+    });
+
+    var closeBtn = document.getElementById("supply-close");
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = "1";
+      closeBtn.addEventListener("click", function () {
+        setDrawerOpen(false);
+      });
+    }
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = "1";
+      backdrop.addEventListener("click", function () {
+        setDrawerOpen(false);
+      });
+    }
+
+    var listEl = document.getElementById("supply-items-list");
+    if (listEl && !listEl.dataset.bound) {
+      listEl.dataset.bound = "1";
+      listEl.addEventListener("click", function (e) {
+        var rem = e.target.closest("[data-cart-remove]");
+        if (rem) {
+          materialsState.cart.splice(Number(rem.getAttribute("data-cart-remove")), 1);
+          saveCart();
+          updateCartBadges();
+          renderSupplyDrawerItems();
+          return;
+        }
+        var inc = e.target.closest("[data-cart-inc]");
+        if (inc) {
+          var iIdx = Number(inc.getAttribute("data-cart-inc"));
+          if (materialsState.cart[iIdx]) {
+            materialsState.cart[iIdx].quantity += 1;
+            saveCart();
+            renderSupplyDrawerItems();
+          }
+          return;
+        }
+        var dec = e.target.closest("[data-cart-dec]");
+        if (dec) {
+          var dIdx = Number(dec.getAttribute("data-cart-dec"));
+          if (materialsState.cart[dIdx]) {
+            materialsState.cart[dIdx].quantity = Math.max(1, materialsState.cart[dIdx].quantity - 1);
+            saveCart();
+            renderSupplyDrawerItems();
+          }
+        }
+      });
+
+      listEl.addEventListener("change", function (e) {
+        if (!e.target.hasAttribute("data-cart-qty")) return;
+        var idx = Number(e.target.getAttribute("data-cart-qty"));
+        if (materialsState.cart[idx]) {
+          materialsState.cart[idx].quantity = Math.max(1, Number(e.target.value) || 1);
+          saveCart();
+          renderSupplyDrawerItems();
+        }
+      });
+    }
+
+    var supplyForm = document.getElementById("supply-form");
+    if (supplyForm && !supplyForm.dataset.bound) {
+      supplyForm.dataset.bound = "1";
+      supplyForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var errEl = document.getElementById("supply-error");
+        var doneEl = document.getElementById("supply-done");
+        var submitBtn = document.getElementById("supply-submit-btn");
+        if (errEl) errEl.textContent = "";
+        if (doneEl) doneEl.hidden = true;
+
+        if (!materialsState.cart.length) {
+          if (errEl) errEl.textContent = "يرجى إضافة مادة واحدة على الأقل إلى قائمة التجهيز.";
+          return;
+        }
+
+        var name = (document.getElementById("s-name").value || "").trim();
+        var phone = (document.getElementById("s-phone").value || "").trim();
+        var area = (document.getElementById("s-area").value || "").trim();
+        var note = (document.getElementById("s-note").value || "").trim();
+        var websiteUrl = (document.getElementById("s-website")?.value || "").trim();
+
+        if (!name || !phone || !area) {
+          if (errEl) errEl.textContent = "يرجى إدخال الاسم ورقم الهاتف والمنطقة.";
+          return;
+        }
+
+        var orderedItems = materialsState.cart.slice();
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "جاري إرسال القائمة...";
+        }
+
+        try {
+          var res = await fetch("/api/public/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderType: "materials",
+              name: name,
+              phone: phone,
+              area: area,
+              message: note,
+              items: orderedItems,
+              website_url: websiteUrl
+            })
+          });
+          var payload = await res.json().catch(function () {
+            return {};
+          });
+          if (!res.ok) {
+            if (errEl) errEl.textContent = payload.error || "تعذر إرسال الطلب، يرجى المحاولة مرة أخرى.";
+            return;
+          }
+
+          var lines = [
+            "السلام عليكم شركة النمر البصري للمقاولات والعقار (THE TIGER)،",
+            "طلب تجهيز مواد بناء:",
+            "الاسم: " + name,
+            "الهاتف: " + phone,
+            "المنطقة: " + area,
+            "قائمة المواد:"
+          ];
+          orderedItems.forEach(function (it, idx) {
+            lines.push(idx + 1 + ". " + it.name + " — " + it.quantity + " " + it.unit);
+          });
+          if (note) lines.push("ملاحظة: " + note);
+
+          var msgText = lines.join("\n");
+          var waHref =
+            typeof window.hasValidWhatsApp === "function" && window.hasValidWhatsApp()
+              ? window.buildWhatsAppUrl(msgText)
+              : "https://api.whatsapp.com/send?text=" + encodeURIComponent(msgText);
+
+          materialsState.cart = [];
+          saveCart();
+          updateCartBadges();
+          renderSupplyDrawerItems();
+          supplyForm.reset();
+
+          if (doneEl) {
+            doneEl.innerHTML =
+              "<div>تم حفظ طلب تجهيز المواد بنجاح!</div>" +
+              '<a class="btn btn-navy btn-small" href="' +
+              escapeHtml(waHref) +
+              '" target="_blank" rel="noopener noreferrer">إرسال القائمة عبر واتساب</a>';
+            doneEl.hidden = false;
+          }
+        } catch {
+          if (errEl) errEl.textContent = "تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.";
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "إرسال طلب التجهيز";
+          }
+        }
+      });
+    }
   }
 
   // -------------------------------------------------------------------------

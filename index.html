@@ -34,7 +34,7 @@
 
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
   <link rel="apple-touch-icon" href="assets/logo.jpg">
-  <link rel="stylesheet" href="css/styles.css?v=20261229">
+  <link rel="stylesheet" href="css/styles.css?v=20261230">
 </head>
 <body>
   <!-- أيقونات SVG مشتركة -->
@@ -111,10 +111,13 @@
         <a href="#package">باقة التصميم</a>
         <a href="#steps">خطوات العمل</a>
         <a href="#projects">مشاريعنا</a>
+        <a href="#materials">تجهيز مواد البناء</a>
         <a href="#why">ليش النمر البصري</a>
         <a href="#faq">أسئلة شائعة</a>
         <a href="#contact">تواصل ويانا</a>
       </nav>
+
+      <a class="btn btn-gold btn-small header-mat" href="#materials">تجهيز مواد البناء</a>
 
       <a class="btn btn-navy header-wa" href="#contact" data-whatsapp-cta>
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
@@ -143,6 +146,7 @@
           <div class="actions">
             <a class="btn btn-gold" href="#contact" data-select-service="باقة تصميم بيتك الكاملة (عرض 50%)">اطلب تصميمك</a>
             <a class="btn btn-line" href="#services">شوف خدماتنا</a>
+            <a class="btn btn-line btn-mat-hero" href="#materials">تجهيز مواد البناء</a>
           </div>
         </div>
 
@@ -594,6 +598,33 @@
     </section>
 
     <!-- ===================================================================
+         7.5) تجهيز مواد البناء
+         =================================================================== -->
+    <section class="materials" id="materials" aria-labelledby="h-materials">
+      <div class="wrap">
+        <div class="mat-head">
+          <div>
+            <h2 id="h-materials" class="rv">تجهيز مواد البناء</h2>
+            <p class="mat-sub rv">نجهّز مواد بناء بيتك ونوصلها لموقعك بالبصرة. اطلب قائمتك مرة وحدة.</p>
+          </div>
+          <button type="button" id="open-supply-inline" class="btn btn-navy btn-small mat-inline-cart">
+            قائمة التجهيز (<span id="inline-cart-count">0</span>)
+          </button>
+        </div>
+
+        <div class="mat-toolbar">
+          <div class="mat-search-wrap">
+            <label for="mat-search" class="sr">ابحث عن مادة</label>
+            <input id="mat-search" type="search" placeholder="ابحث باسم المادة (مثلاً: إسمنت، طابوق، شيش)...">
+          </div>
+          <div id="mat-cats" class="mat-cats" role="group" aria-label="تصفية حسب التصنيف"></div>
+        </div>
+
+        <ul id="materials-grid" class="mat-grid"></ul>
+      </div>
+    </section>
+
+    <!-- ===================================================================
          8) ليش شركة النمر البصري
          =================================================================== -->
     <section class="why" id="why" aria-labelledby="h-why">
@@ -757,6 +788,7 @@
         <a href="#package">باقة التصميم</a>
         <a href="#steps">خطوات العمل</a>
         <a href="#projects">مشاريعنا</a>
+        <a href="#materials">تجهيز مواد البناء</a>
         <a href="#why">ليش النمر البصري</a>
         <a href="#faq">أسئلة شائعة</a>
         <a href="#contact">تواصل ويانا</a>
@@ -779,7 +811,60 @@
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wa"/></svg>
   </a>
 
-  <script src="js/config.js?v=20261229"></script>
-  <script src="js/main.js?v=20261229"></script>
+  <!-- زر قائمة التجهيز العائم الثابت أثناء التصفح -->
+  <button type="button" id="supply-fab" class="supply-fab" aria-label="فتح قائمة تجهيز مواد البناء">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+      <rect x="9" y="3" width="6" height="4" rx="1"/>
+      <path d="M9 12h6M9 16h4"/>
+    </svg>
+    <span>قائمة التجهيز</span>
+    <span id="fab-cart-count" class="supply-fab-count">0</span>
+  </button>
+
+  <!-- درج قائمة تجهيز مواد البناء -->
+  <div id="supply-backdrop" class="supply-backdrop" hidden></div>
+  <aside id="supply-drawer" class="supply-drawer" role="dialog" aria-modal="true" aria-labelledby="supply-drawer-title" hidden>
+    <div class="supply-drawer__head">
+      <div>
+        <h2 id="supply-drawer-title">قائمة تجهيز مواد البناء</h2>
+        <p>راجع المواد والكميات وأرسل قائمتك مرة وحدة لموقعك بالبصرة</p>
+      </div>
+      <button type="button" id="supply-close" class="supply-close" aria-label="إغلاق قائمة التجهيز">×</button>
+    </div>
+
+    <div class="supply-drawer__body">
+      <div id="supply-items-list" class="supply-items"></div>
+
+      <form id="supply-form" class="supply-form" novalidate>
+        <h3>بيانات التوصيل والتواصل</h3>
+        <div class="field">
+          <label for="s-name">الاسم</label>
+          <input id="s-name" type="text" required placeholder="اكتب اسمك الكامل">
+        </div>
+        <div class="field">
+          <label for="s-phone">رقم الهاتف</label>
+          <input id="s-phone" type="tel" dir="ltr" required placeholder="0770 XXX XXXX">
+        </div>
+        <div class="field">
+          <label for="s-area">المنطقة</label>
+          <input id="s-area" type="text" required placeholder="مثال: البصرة - الجزائر">
+        </div>
+        <div class="field">
+          <label for="s-note">ملاحظة <span>(اختياري)</span></label>
+          <textarea id="s-note" rows="2" placeholder="وقت التوصيل أو تفاصيل الموقع..."></textarea>
+        </div>
+        <div class="hp-field" aria-hidden="true">
+          <input id="s-website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <p id="supply-error" class="err" aria-live="polite"></p>
+        <div id="supply-done" class="supply-done" hidden></div>
+        <button type="submit" id="supply-submit-btn" class="btn btn-gold btn-small supply-submit">إرسال طلب التجهيز</button>
+      </form>
+    </div>
+  </aside>
+
+  <script src="js/config.js?v=20261230"></script>
+  <script src="js/main.js?v=20261230"></script>
 </body>
 </html>

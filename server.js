@@ -249,10 +249,14 @@ function detectImageExtension(buf) {
 }
 
 function removeUploadedImageIfLocal(imageUrl) {
-  if (typeof imageUrl !== "string" || !imageUrl.startsWith("/uploads/projects/")) return;
+  if (typeof imageUrl !== "string") return;
+  let baseDir = null;
+  if (imageUrl.startsWith("/uploads/projects/")) baseDir = db.UPLOADS_DIR;
+  else if (imageUrl.startsWith("/uploads/materials/")) baseDir = db.UPLOADS_MATERIALS_DIR;
+  if (!baseDir) return;
   const fileName = path.basename(imageUrl);
-  const fullPath = path.join(db.UPLOADS_DIR, fileName);
-  if (fullPath.startsWith(db.UPLOADS_DIR) && fs.existsSync(fullPath)) {
+  const fullPath = path.join(baseDir, fileName);
+  if (fullPath.startsWith(baseDir) && fs.existsSync(fullPath)) {
     try {
       fs.unlinkSync(fullPath);
     } catch {
@@ -450,9 +454,41 @@ const server = http.createServer(async (req, res) => {
       const name = String(body.name || "").trim().slice(0, 120);
       const phone = String(body.phone || "").trim().slice(0, 40);
       const area = String(body.area || "").trim().slice(0, 120);
-      const service = String(body.service || "").trim().slice(0, 160);
       const message = String(body.message || "").trim().slice(0, 1000);
+      const orderType = body.orderType === "materials" ? "materials" : "service";
 
+      if (orderType === "materials") {
+        const rawItems = Array.isArray(body.items) ? body.items : [];
+        const items = rawItems
+          .map((item) => ({
+            id: Number(item.id) || 0,
+            name: String(item.name || "").trim().slice(0, 140),
+            unit: String(item.unit || "").trim().slice(0, 60),
+            price: String(item.price || "").trim().slice(0, 80),
+            quantity: Math.max(1, Math.min(100000, Number(item.quantity) || 0))
+          }))
+          .filter((item) => item.name && item.quantity > 0);
+
+        if (!name || !phone || !area || items.length === 0) {
+          return sendJson(req, res, 400, {
+            error: "يرجى إدخال الاسم ورقم الهاتف والمنطقة وإضافة مادة واحدة على الأقل لقائمة التجهيز."
+          });
+        }
+
+        incrementRateLimit(orderRateLimits, ip, 10 * 60 * 1000);
+        const id = db.createOrder({
+          name,
+          phone,
+          area,
+          service: "طلب تجهيز مواد بناء",
+          message,
+          orderType: "materials",
+          itemsJson: JSON.stringify(items)
+        });
+        return sendJson(req, res, 201, { ok: true, id });
+      }
+
+      const service = String(body.service || "").trim().slice(0, 160);
       if (!name || !phone || !area || !service) {
         return sendJson(req, res, 400, {
           error: "يرجى إدخال الاسم ورقم الهاتف والمنطقة واختيار نوع الخدمة."
@@ -460,7 +496,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       incrementRateLimit(orderRateLimits, ip, 10 * 60 * 1000);
-      const id = db.createOrder({ name, phone, area, service, message });
+      const id = db.createOrder({ name, phone, area, service, message, orderType: "service", itemsJson: "[]" });
       return sendJson(req, res, 201, { ok: true, id });
     }
 
@@ -476,6 +512,7 @@ const server = http.createServer(async (req, res) => {
           stats: db.getStats(),
           orders: db.getOrders(),
           projects: publicData.projects,
+          materials: db.getAllMaterials(),
           services: publicData.services,
           faqs: publicData.faqs,
           promo: publicData.promo,
@@ -528,23 +565,30 @@ const server = http.createServer(async (req, res) => {
         const orders = db.getOrders();
         const header = [
           "رقم الطلب",
+          "نوع الطلب",
           "الاسم",
           "رقم الهاتف",
           "المنطقة",
           "نوع الخدمة",
+          "قائمة المواد والكميات",
           "الرسالة",
           "الحالة",
           "التاريخ"
         ];
         const lines = [header.map(escapeCsvCell).join(",")];
         for (const o of orders) {
+          const itemsSummary = Array.isArray(o.items) && o.items.length
+            ? o.items.map((it) => `${it.name}: ${it.quantity} ${it.unit}`).join(" | ")
+            : "";
           lines.push(
             [
               o.id,
+              o.order_type === "materials" ? "طلب تجهيز مواد" : "طلب خدمة",
               o.name,
               o.phone,
               o.area,
               o.service,
+              itemsSummary,
               o.message,
               formatStatusAr(o.status),
               o.created_at
@@ -596,10 +640,98 @@ const server = http.createServer(async (req, res) => {
             error: "صيغة الصورة غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP."
           });
         }
+        const folder = reqUrl.searchParams.get("folder") === "materials" ? "materials" : "projects";
+        const targetDir = folder === "materials" ? db.UPLOADS_MATERIALS_DIR : db.UPLOADS_DIR;
         const fileName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
-        const destPath = path.join(db.UPLOADS_DIR, fileName);
+        const destPath = path.join(targetDir, fileName);
         fs.writeFileSync(destPath, buf);
-        return sendJson(req, res, 201, { ok: true, imageUrl: `/uploads/projects/${fileName}` });
+        return sendJson(req, res, 201, { ok: true, imageUrl: `/uploads/${folder}/${fileName}` });
+      }
+
+      if (pathname === "/api/admin/materials" && method === "POST") {
+        const body = await readJsonBody(req);
+        const name = String(body.name || "").trim().slice(0, 140);
+        const category = String(body.category || "").trim().slice(0, 100);
+        const unit = String(body.unit || "").trim().slice(0, 60);
+        const price = String(body.price || "").trim().slice(0, 80);
+        const iconKey = String(body.iconKey || "cement").trim().slice(0, 40);
+        const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+        const inStock = body.inStock !== false;
+        const isVisible = body.isVisible !== false;
+
+        if (!name || !category || !unit) {
+          return sendJson(req, res, 400, { error: "يرجى كتابة اسم المادة والتصنيف ووحدة البيع." });
+        }
+
+        const material = db.addMaterial({
+          name,
+          category,
+          unit,
+          price,
+          iconKey,
+          imageUrl,
+          inStock,
+          isVisible
+        });
+        return sendJson(req, res, 201, { ok: true, material, materials: db.getAllMaterials() });
+      }
+
+      const materialMatch = pathname.match(/^\/api\/admin\/materials\/(\d+)$/);
+      if (materialMatch) {
+        const materialId = Number(materialMatch[1]);
+        if (method === "PUT") {
+          const existing = db.getMaterialById(materialId);
+          if (!existing) return sendJson(req, res, 404, { error: "المادة غير موجودة." });
+
+          const body = await readJsonBody(req);
+          const name = String(body.name || "").trim().slice(0, 140);
+          const category = String(body.category || "").trim().slice(0, 100);
+          const unit = String(body.unit || "").trim().slice(0, 60);
+          const price = String(body.price || "").trim().slice(0, 80);
+          const iconKey = String(body.iconKey || existing.icon_key || "cement").trim().slice(0, 40);
+          const imageUrl = String(body.imageUrl || "").trim().slice(0, 300);
+          const inStock = body.inStock !== false;
+          const isVisible = body.isVisible !== false;
+
+          if (!name || !category || !unit) {
+            return sendJson(req, res, 400, { error: "يرجى كتابة اسم المادة والتصنيف ووحدة البيع." });
+          }
+
+          if (existing.image_url && existing.image_url !== imageUrl) {
+            removeUploadedImageIfLocal(existing.image_url);
+          }
+
+          const material = db.updateMaterial(materialId, {
+            name,
+            category,
+            unit,
+            price,
+            iconKey,
+            imageUrl,
+            inStock,
+            isVisible
+          });
+          return sendJson(req, res, 200, { ok: true, material, materials: db.getAllMaterials() });
+        }
+
+        if (method === "PATCH") {
+          const body = await readJsonBody(req);
+          const material = db.patchMaterialFlags(materialId, {
+            inStock: typeof body.inStock === "boolean" ? body.inStock : undefined,
+            isVisible: typeof body.isVisible === "boolean" ? body.isVisible : undefined
+          });
+          if (!material) return sendJson(req, res, 404, { error: "المادة غير موجودة." });
+          return sendJson(req, res, 200, { ok: true, material, materials: db.getAllMaterials() });
+        }
+
+        if (method === "DELETE") {
+          const removed = db.deleteMaterial(materialId);
+          if (!removed) return sendJson(req, res, 404, { error: "المادة غير موجودة." });
+          if (removed.image_url) {
+            removeUploadedImageIfLocal(removed.image_url);
+          }
+          return sendJson(req, res, 200, { ok: true, materials: db.getAllMaterials() });
+        }
       }
 
       if (pathname === "/api/admin/projects" && method === "POST") {
@@ -746,6 +878,15 @@ const server = http.createServer(async (req, res) => {
       const fileName = path.basename(pathname);
       const uploadPath = path.join(db.UPLOADS_DIR, fileName);
       if (!uploadPath.startsWith(db.UPLOADS_DIR)) {
+        return sendText(req, res, 403, "Forbidden");
+      }
+      return serveStaticFile(req, res, uploadPath, "public, max-age=604800");
+    }
+
+    if (pathname.startsWith("/uploads/materials/")) {
+      const fileName = path.basename(pathname);
+      const uploadPath = path.join(db.UPLOADS_MATERIALS_DIR, fileName);
+      if (!uploadPath.startsWith(db.UPLOADS_MATERIALS_DIR)) {
         return sendText(req, res, 403, "Forbidden");
       }
       return serveStaticFile(req, res, uploadPath, "public, max-age=604800");

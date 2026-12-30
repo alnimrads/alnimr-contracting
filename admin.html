@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/admin.css?v=20261230">
 </head>
 <body>
   <!-- شاشة التحقق المبدئي -->
@@ -143,6 +143,7 @@
           الطلبات
           <span id="tab-new-count" class="tab-pill">0</span>
         </button>
+        <button type="button" class="tab-btn" data-tab="materials">إدارة المواد</button>
         <button type="button" class="tab-btn" data-tab="projects">إدارة المشاريع</button>
         <button type="button" class="tab-btn" data-tab="content">إدارة المحتوى</button>
         <button type="button" class="tab-btn" data-tab="settings">إعدادات الموقع</button>
@@ -154,6 +155,11 @@
           <div class="panel-toolbar">
             <div class="toolbar-filters">
               <input id="order-search" type="search" placeholder="بحث بالاسم، الهاتف، أو المنطقة...">
+              <select id="order-type-filter" aria-label="فلترة حسب نوع الطلب">
+                <option value="all">كل الطلبات (خدمات + مواد)</option>
+                <option value="service">طلبات الخدمات</option>
+                <option value="materials">طلبات تجهيز المواد</option>
+              </select>
               <select id="order-status-filter" aria-label="فلترة حسب الحالة">
                 <option value="all">كل الحالات</option>
                 <option value="new">جديد</option>
@@ -168,6 +174,82 @@
           </div>
 
           <div id="orders-container" class="orders-container"></div>
+        </div>
+      </section>
+
+      <!-- 1.5 قسم إدارة مواد البناء -->
+      <section id="tab-materials" class="tab-panel" hidden>
+        <div class="two-col-grid">
+          <div class="panel-card">
+            <h2 id="mat-form-title" class="panel-title">إضافة مادة جديدة</h2>
+            <form id="material-form" class="admin-form" novalidate>
+              <input id="mat-id" type="hidden">
+              <div class="field">
+                <label for="mat-name">اسم المادة</label>
+                <input id="mat-name" type="text" required placeholder="مثال: بلوك عازل حراري">
+              </div>
+              <div class="field">
+                <label for="mat-category">التصنيف</label>
+                <input id="mat-category" type="text" list="mat-categories-list" required placeholder="مثال: الطابوق والبلوك">
+                <datalist id="mat-categories-list">
+                  <option value="الإسمنت والجص">
+                  <option value="الرمل والحصو">
+                  <option value="الحديد والتسليح">
+                  <option value="الطابوق والبلوك">
+                  <option value="الكاشي والسيراميك">
+                </datalist>
+              </div>
+              <div class="field">
+                <label for="mat-unit">وحدة البيع</label>
+                <input id="mat-unit" type="text" list="mat-units-list" required placeholder="مثال: طن / متر مكعب / قطعة / كيس">
+                <datalist id="mat-units-list">
+                  <option value="طن">
+                  <option value="متر مكعب">
+                  <option value="متر مربع">
+                  <option value="قطعة">
+                  <option value="كيس">
+                </datalist>
+              </div>
+              <div class="field">
+                <label for="mat-price">السعر (اختياري — اتركه فارغاً ليظهر: اسأل عن السعر)</label>
+                <input id="mat-price" type="text" placeholder="اتركه فارغاً أو اكتب السعر مثل: 1,250 د.ع">
+              </div>
+              <div class="field">
+                <label for="mat-stock">حالة التوفر</label>
+                <select id="mat-stock">
+                  <option value="1">متوفر</option>
+                  <option value="0">غير متوفر</option>
+                </select>
+              </div>
+              <label class="switch-row">
+                <input id="mat-visible" type="checkbox" checked>
+                <span>إظهار المادة في الموقع للزبائن</span>
+              </label>
+              <div class="field">
+                <label for="mat-image-input">صورة المادة (اختياري من جهازك)</label>
+                <input id="mat-image-input" type="file" accept="image/jpeg,image/png,image/webp">
+                <input id="mat-image-url" type="hidden">
+              </div>
+              <div id="mat-preview-wrap" class="upload-preview" hidden>
+                <img id="mat-preview-img" src="" alt="معاينة صورة المادة">
+                <button type="button" id="mat-clear-img" class="btn btn-ghost btn-sm">إزالة الصورة</button>
+              </div>
+              <div class="form-actions">
+                <button type="submit" id="mat-save-btn" class="btn btn-gold">حفظ المادة</button>
+                <button type="button" id="mat-cancel-edit" class="btn btn-outline" hidden>إلغاء التعديل</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head-row">
+              <h2 class="panel-title">مواد البناء في الموقع</h2>
+            </div>
+            <div class="field" style="margin-bottom: 14px;">
+              <input id="admin-mat-search" type="search" placeholder="ابحث عن مادة في الإدارة...">
+            </div>
+            <div id="admin-materials-list" class="admin-materials-grid"></div>
+          </div>
         </div>
       </section>
 
@@ -341,6 +423,6 @@
     </main>
   </div>
 
-  <script src="/js/admin.js"></script>
+  <script src="/js/admin.js?v=20261230"></script>
 </body>
 </html>
