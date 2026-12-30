@@ -195,6 +195,23 @@ function buildSessionCookie(req, token, maxAgeSeconds) {
 }
 
 function readBodyBuffer(req, maxBytes) {
+  if (req.readableEnded) {
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > maxBytes) return Promise.reject(new Error("PAYLOAD_TOO_LARGE"));
+      return Promise.resolve(req.body);
+    }
+    if (typeof req.body === "string") {
+      const b = Buffer.from(req.body, "utf8");
+      if (b.length > maxBytes) return Promise.reject(new Error("PAYLOAD_TOO_LARGE"));
+      return Promise.resolve(b);
+    }
+    if (req.body && typeof req.body === "object") {
+      const b = Buffer.from(JSON.stringify(req.body), "utf8");
+      if (b.length > maxBytes) return Promise.reject(new Error("PAYLOAD_TOO_LARGE"));
+      return Promise.resolve(b);
+    }
+    return Promise.resolve(Buffer.alloc(0));
+  }
   return new Promise((resolve, reject) => {
     let total = 0;
     const chunks = [];
@@ -347,7 +364,14 @@ const BLOCKED_EXACT = new Set([
 async function requestHandler(req, res) {
   try {
     const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-    const pathname = decodeURIComponent(reqUrl.pathname);
+    const rewrittenPath = IS_VERCEL ? reqUrl.searchParams.get("__nimr_path") : null;
+    const rawPathname =
+      rewrittenPath !== null
+        ? rewrittenPath.startsWith("/")
+          ? rewrittenPath
+          : `/${rewrittenPath}`
+        : reqUrl.pathname;
+    const pathname = decodeURIComponent(rawPathname);
     const method = (req.method || "GET").toUpperCase();
 
     // -----------------------------------------------------------------------
