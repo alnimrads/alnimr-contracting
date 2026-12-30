@@ -5,6 +5,8 @@ storage/
 *.db-shm
 uploads/projects/*
 !uploads/projects/.gitkeep
+uploads/materials/*
+!uploads/materials/.gitkeep
 .env
 .env.*
 node_modules/
