@@ -2,8 +2,13 @@ services:
   - type: web
     name: alnimr-contracting
     runtime: docker
-    plan: free
+    plan: starter
+    region: frankfurt
     healthCheckPath: /healthz
+    disk:
+      name: alnimr-data
+      mountPath: /data
+      sizeGB: 4
     envVars:
       - key: NODE_ENV
         value: production

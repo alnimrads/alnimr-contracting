@@ -7,7 +7,7 @@ COPY assets ./assets
 COPY css ./css
 COPY js ./js
 
-RUN mkdir -p /data/data /data/uploads/projects
+RUN mkdir -p /data/data /data/uploads/projects /data/uploads/materials
 
 ENV NODE_ENV=production
 ENV PORT=3000
